@@ -1,4 +1,5 @@
 // Partie 21.2 · GestionMP.exe : base à côté de l'exe, navigateur ouvert seulement dans l'exe, pas d'Intl (Node sans français)
+import { fileURLToPath } from 'node:url';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +40,7 @@ describe('Exécutable Windows', () => {
       const p = path.join(d, f);
       if (statSync(p).isDirectory()) { if (f !== '__tests__') parcourir(p); } else if (p.endsWith('.ts')) fichiers.push(p);
     });
-    for (const d of ['backend/src', 'shared/domain']) parcourir(new URL(`../${d}`, import.meta.url).pathname);
+    for (const d of ['backend/src', 'shared/domain']) parcourir(fileURLToPath(new URL(`../${d}`, import.meta.url)));
     const fautifs = fichiers.filter((f) => /toLocale(Date|Time)?String\(|Intl\.DateTimeFormat/.test(readFileSync(f, 'utf8')));
     expect(fautifs).toEqual([]);
     expect(dateEnFrancais('2027-01-10')).toBe('10 janvier 2027');
