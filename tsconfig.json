@@ -1,0 +1,23 @@
+{
+  // Partie 1 — Configuration TypeScript racine (alias partagés par tous les workspaces)
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@domain/*": ["./shared/domain/*"],
+      "@backend/*": ["./backend/src/*"],
+      "@frontend/*": ["./frontend/src/*"]
+    }
+  },
+  "include": ["shared/**/*", "backend/src/**/*", "frontend/src/**/*", "frontend/vite-env.d.ts", "tests/**/*", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist", "data", "sauvegardes"]
+}

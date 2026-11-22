@@ -1,0 +1,118 @@
+// Partie 8 · Routes HTTP des marchés publics
+import type { FastifyInstance } from 'fastify';
+import type { NouveauMarcheData, NouvelleLigneData } from '@domain/entities';
+import { creerMarche, getMarcheById, tronquerChampsMarche, getMarches, validerMarche, verifierDossierMarche } from '@backend/services/marche.service';
+import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
+import { genererLettreSoumission } from '@backend/services/pdf.service';
+import { enregistrerLettre, listerLettres } from '@backend/services/lettres-generees.service';
+import { genererDossierComplet } from '@backend/services/dossier.service';
+import { appliquerRabaisUniforme, ajouterLigne, listerLignes, marcheDeLEntreprise, supprimerLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
+
+export async function marchesRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/marches', async (req) => getMarches(entrepriseCourante(req)));
+
+  // Partie 5 · Lettres de soumission générées par l'entreprise (les plus récentes d'abord)
+  app.get('/api/lettres-generees', async (req) => listerLettres(entrepriseCourante(req)));
+
+  app.post<{ Body: Partial<NouveauMarcheData> }>('/api/marches', async (req, reply) => {
+    // Partie 3.1 du manuel (conformité) · Troncature automatique avant validation (autorité, numéro, PRM)
+    const d = tronquerChampsMarche({ ...(req.body ?? {}) }, req.log);
+    const entrepriseId = entrepriseCourante(req);
+    const problemes = validerMarche(d);
+    if (problemes.length) return reply.code(400).send({ erreur: `Marché invalide : ${problemes.join(', ')}.` });
+    // Partie 3.1 du manuel (conformité) · Un marché peut être créé sans aucune ligne (ajoutées ensuite à la main).
+    // Toute erreur d'enregistrement est journalisée et renvoyée en 400 avec un message lisible.
+    try {
+      return reply.code(201).send(await creerMarche(d as NouveauMarcheData, entrepriseId));
+    } catch (e) {
+      req.log.error({ err: e }, 'Création du marché impossible');
+      return reply.code(400).send({ erreur: "Le marché n'a pas pu être enregistré. Vérifiez les champs (longueur, date, montant) puis réessayez." });
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/marches/:id', async (req, reply) => {
+    const detail = await getMarcheById(Number(req.params.id), entrepriseCourante(req));
+    if (!detail) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    return { ...detail, lignes: await listerLignes(detail.marche.id) };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/marches/:id/verifier-dossier', async (req, reply) => {
+    const r = await verifierDossierMarche(Number(req.params.id), entrepriseCourante(req));
+    if (r === 'MARCHE_INTROUVABLE') return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    if (r === 'SANS_ENTREPRISE') return reply.code(422).send({ erreur: "Aucune entreprise soumissionnaire n'est liée à ce marché." });
+    return r;
+  });
+
+  // --- Partie 19.3 : lignes de l'offre financière ---
+  type ParamsMarche = { Params: { id: string }; Body: Partial<NouvelleLigneData> };
+
+  /** Vérification en temps réel (aucun enregistrement). */
+  app.post<ParamsMarche>('/api/marches/:id/lignes/verifier', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    if (typeof req.body?.prixUnitaireHT !== 'number') return reply.code(400).send({ erreur: 'prixUnitaireHT (nombre) obligatoire.' });
+    return verifierLigne(req.body, m.epicentre);
+  });
+
+  app.post<ParamsMarche>('/api/marches/:id/lignes', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    const d = req.body ?? {};
+    const problemes = validerLigne(d);
+    if (problemes.length) return reply.code(400).send({ erreur: `Ligne invalide : ${problemes.join(', ')}.` });
+    return reply.code(201).send(await ajouterLigne(m.id, m.epicentre, d as NouvelleLigneData));
+  });
+
+  app.delete<{ Params: { id: string; ligneId: string } }>('/api/marches/:id/lignes/:ligneId', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    if (!m || !(await supprimerLigne(m.id, Number(req.params.ligneId)))) return reply.code(404).send({ erreur: 'Ligne introuvable.' });
+    return reply.code(204).send();
+  });
+
+  // --- Partie 5 : lettre de soumission du marché (PDF) ---
+  // Les coordonnées, la banque et la qualité du signataire viennent de la fiche entreprise (Paramètres)
+  type QueryLettre = { validite?: string; lieu?: string; financementExterieur?: string; signataire?: string; qualite?: string };
+  // Partie 5 · Options communes à la lettre et au dossier complet (longueurs bornées comme les colonnes)
+  const optionsLettre = (req: { user?: { userId: number } }, q: QueryLettre) => ({
+    utilisateurId: req.user!.userId,
+    validiteJours: q.validite ? Number(q.validite) : undefined,
+    lieu: q.lieu?.slice(0, 80),
+    estFinancementExterieur: q.financementExterieur === '1',
+    signataireNom: q.signataire?.slice(0, 100),
+    qualiteSignataire: q.qualite?.slice(0, 100),
+  });
+  app.get<{ Params: { id: string }; Querystring: QueryLettre }>('/api/marches/:id/lettre-soumission', async (req, reply) => {
+    const q = req.query;
+    const o = optionsLettre(req, q);
+    const r = await genererLettreSoumission(Number(req.params.id), entrepriseCourante(req), o);
+    if (!r.ok) return reply.code(r.statut).send({ erreur: r.erreur });
+    // Partie 5 · La lettre générée est inscrite au journal (page « Lettres »)
+    await enregistrerLettre(Number(req.params.id), entrepriseCourante(req), o, r.totalTTC);
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', `attachment; filename="lettre-soumission-${req.params.id}.pdf"`)
+      .send(r.pdf);
+  });
+
+  // --- Partie 10 du manuel (Checklist) : dossier complet, enveloppes A, B, C (ZIP) ---
+  app.get<{ Params: { id: string }; Querystring: QueryLettre }>('/api/marches/:id/dossier-complet', async (req, reply) => {
+    const q = req.query;
+    const r = await genererDossierComplet(Number(req.params.id), entrepriseCourante(req), optionsLettre(req, q));
+    if (!r.ok) return reply.code(r.statut).send({ erreur: r.erreur });
+    return reply
+      .header('Content-Type', 'application/zip')
+      .header('Content-Disposition', `attachment; filename="${r.nomFichier}"`)
+      .send(r.zip);
+  });
+
+  // --- Partie 6.3 du manuel : rabais uniforme sur l'ensemble du DQE ---
+  app.post<{ Params: { id: string }; Body: { rabaisPct?: number } }>('/api/marches/:id/lignes/rabais', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    const pct = req.body?.rabaisPct;
+    if (typeof pct !== 'number' || !Number.isFinite(pct) || pct <= 0 || pct >= 100) {
+      return reply.code(400).send({ erreur: 'rabaisPct doit être un pourcentage strictement entre 0 et 100.' });
+    }
+    return appliquerRabaisUniforme(m.id, pct);
+  });
+}

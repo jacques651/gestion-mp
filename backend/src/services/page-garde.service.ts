@@ -1,0 +1,72 @@
+// Partie 10 du manuel (Checklist) · Page de garde du dossier : réglages par marché et PDF (une page A4)
+import fs from 'node:fs';
+import { eq } from 'drizzle-orm';
+import PDFDocument from 'pdfkit';
+import { pageDeGardeParDefaut, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
+import { dateEnFrancais } from '@domain/utils/lettrePartie5';
+import { db } from '@backend/db/index';
+import { pagesDeGarde } from '@backend/db/schema';
+import { getMarcheById } from '@backend/services/marche.service';
+import { getEntreprise } from '@backend/services/entreprise.service';
+import { cheminLogo } from '@backend/services/logo.service';
+
+/** Réglages enregistrés, sinon valeurs par défaut ; null si le marché n'appartient pas à l'entreprise. */
+export async function lirePageDeGarde(marcheId: number, entrepriseId: number): Promise<PageDeGarde | null> {
+  const d = await getMarcheById(marcheId, entrepriseId);
+  if (!d) return null;
+  const [l] = await db.select().from(pagesDeGarde).where(eq(pagesDeGarde.marcheId, marcheId));
+  return l ? { marcheId, titre: l.titre, sousTitre: l.sousTitre, avecLogo: l.avecLogo } : pageDeGardeParDefaut(d.marche);
+}
+
+export async function enregistrerPageDeGarde(marcheId: number, entrepriseId: number, p: Omit<PageDeGarde, 'marcheId'>): Promise<PageDeGarde | null> {
+  if (!(await getMarcheById(marcheId, entrepriseId))) return null;
+  const v = { titre: p.titre.trim(), sousTitre: p.sousTitre.trim(), avecLogo: p.avecLogo ?? true };
+  await db.insert(pagesDeGarde).values({ marcheId, ...v }).onConflictDoUpdate({ target: pagesDeGarde.marcheId, set: v });
+  return { marcheId, ...v };
+}
+
+/** PDF de la page de garde pour une enveloppe (mention), avec ou sans logo. */
+export async function genererPageDeGarde(marcheId: number, entrepriseId: number, mention: MentionPageDeGarde): Promise<Buffer | null> {
+  const d = await getMarcheById(marcheId, entrepriseId);
+  const reglages = await lirePageDeGarde(marcheId, entrepriseId);
+  const entreprise = await getEntreprise(entrepriseId);
+  if (!d || !reglages || !entreprise) return null;
+  const m = d.marche;
+  const logo = reglages.avecLogo ? cheminLogo(entrepriseId) : null;
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 60, bottom: 60, left: 60, right: 60 }, info: { Title: `Page de garde ${m.numeroDao}`, Author: entreprise.raisonSociale } });
+    const morceaux: Buffer[] = [];
+    doc.on('data', (c: Buffer) => morceaux.push(c));
+    doc.on('end', () => resolve(Buffer.concat(morceaux)));
+    doc.on('error', reject);
+    const gauche = doc.page.margins.left;
+    const largeur = doc.page.width - gauche - doc.page.margins.right;
+    const VERT = '#0f766e';
+    // Cadre décoratif
+    doc.rect(30, 30, doc.page.width - 60, doc.page.height - 60).lineWidth(2).strokeColor(VERT).stroke();
+    // Autorité contractante en haut
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('black').text(m.autoriteContractante.replace(/\s+/g, ' ').toUpperCase(), gauche, 70, { width: largeur, align: 'center' });
+    // Logo de l'entreprise
+    let y = doc.y + 30;
+    if (logo && fs.existsSync(logo)) {
+      try { doc.image(logo, gauche + largeur / 2 - 70, y, { fit: [140, 90], align: 'center' }); y += 105; } catch { /* image illisible : page sans logo */ }
+    }
+    // Titre, référence, sous-titre (objet)
+    doc.font('Helvetica-Bold').fontSize(20).fillColor(VERT).text(reglages.titre, gauche, y + 20, { width: largeur, align: 'center' });
+    doc.moveDown(0.6).font('Helvetica').fontSize(12).fillColor('#334155').text(`Référence : ${m.numeroDao.replace(/\s+/g, ' ')}`, { width: largeur, align: 'center' });
+    if (reglages.sousTitre) doc.moveDown(1).font('Helvetica-Oblique').fontSize(13).fillColor('black').text(reglages.sousTitre, { width: largeur, align: 'center' });
+    // Mention de l'enveloppe, encadrée
+    const yMention = Math.max(doc.y + 50, 470);
+    doc.rect(gauche + 60, yMention, largeur - 120, 54).fill(VERT);
+    doc.font('Helvetica-Bold').fontSize(22).fillColor('white').text(mention, gauche + 60, yMention + 16, { width: largeur - 120, align: 'center' });
+    // Soumissionnaire et date limite
+    doc.fillColor('black').font('Helvetica').fontSize(11);
+    const bas = doc.page.height - 200;
+    doc.text('Soumissionnaire :', gauche, bas, { width: largeur, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(14).text(entreprise.raisonSociale.toUpperCase(), { width: largeur, align: 'center' });
+    doc.font('Helvetica').fontSize(10).text([entreprise.adresse, entreprise.telephone, entreprise.email].filter(Boolean).join(' · ') || ' ', { width: largeur, align: 'center' });
+    doc.text(`IFU : ${entreprise.ifu}${entreprise.rccm ? ` · RCCM : ${entreprise.rccm}` : ''}`, { width: largeur, align: 'center' });
+    doc.moveDown(1).fontSize(10).fillColor('#475569').text(`Date limite de dépôt : ${dateEnFrancais(m.dateLimiteDepot.slice(0, 10))}`, { width: largeur, align: 'center' });
+    doc.end();
+  });
+}

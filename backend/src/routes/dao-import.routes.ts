@@ -1,0 +1,45 @@
+// Partie 3.1 du manuel (conformité) · Route d'analyse d'un DAO (PDF natif, ou scanné avec OCR)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { extraireDaoNatif, ErreurDao } from '@backend/services/dao-import.service';
+
+const TAILLE_MAX = 20 * 1024 * 1024; // 20 Mo : un DAO complet peut compter plusieurs dizaines de pages
+
+export async function daoImportRoutes(app: FastifyInstance): Promise<void> {
+  if (!app.hasContentTypeParser('multipart/form-data')) {
+    await app.register((await import('@fastify/multipart')).default, { limits: { fileSize: TAILLE_MAX, files: 1 } });
+  }
+
+  // Partie 3.1 du manuel (conformité) · « ?ocr=0 » : mode natif seul, renvoie le code SCAN_DETECTE si le PDF est un scan
+  // (le client relance alors avec « ?ocr=1 » en affichant la progression de l'OCR). Sans paramètre : bascule automatique.
+  app.post<{ Querystring: { ocr?: string } }>('/api/dao/analyser', async (req, reply) => {
+    if (!req.isMultipart()) return reply.code(400).send({ erreur: 'Envoyez le DAO en multipart/form-data (champ « fichier »).' });
+
+    let tampon: Buffer | null = null;
+    try {
+      const partie = await req.file();
+      if (partie) tampon = await partie.toBuffer();
+    } catch (e) {
+      if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (20 Mo maximum).' });
+      return reply.code(400).send({ erreur: 'Envoi du fichier interrompu ou invalide.' });
+    }
+    if (!tampon?.length) return reply.code(400).send({ erreur: 'Aucun fichier reçu.' });
+    // Vérification de la signature PDF (pas seulement de l'extension)
+    if (tampon.subarray(0, 5).toString() !== '%PDF-') return reply.code(422).send({ erreur: "Le fichier n'est pas un PDF." });
+
+    // Fichier temporaire au nom généré par le serveur, supprimé après l'analyse
+    const temporaire = path.join(os.tmpdir(), `gmp-dao-${crypto.randomUUID()}.pdf`);
+    fs.writeFileSync(temporaire, tampon, { mode: 0o600 });
+    try {
+      return await extraireDaoNatif(temporaire, { ocr: req.query.ocr !== '0' });
+    } catch (e) {
+      if (e instanceof ErreurDao) return reply.code(e.statusCode).send({ erreur: e.message, code: e.code });
+      throw e;
+    } finally {
+      fs.rmSync(temporaire, { force: true });
+    }
+  });
+}

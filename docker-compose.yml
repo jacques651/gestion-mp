@@ -1,0 +1,13 @@
+# Partie 21.2 — Déploiement On-Premise GESTION_MP
+services:
+  app:
+    build: .
+    image: gestion-mp:latest
+    container_name: gestion-mp
+    ports:
+      - "8080:3001"            # Accès : http://localhost:8080
+    volumes:
+      - ./data:/app/data       # Base PGlite persistante sur la machine hôte
+    environment:
+      - NODE_ENV=production
+    restart: unless-stopped

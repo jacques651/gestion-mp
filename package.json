@@ -1,0 +1,43 @@
+{
+  "name": "gestion-mp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gestion des marchés publics burkinabè — On-Premise, hors-ligne",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "shared"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "seed:backend": "npm run seed -w backend",
+    "start": "npm run start -w backend",
+    "licence:init": "node scripts/licence/init-fournisseur.mjs",
+    "licence:generer": "node scripts/licence/generer-licence.mjs",
+    "seed:mercuriale": "npm run seed:mercuriale -w backend",
+    "seed:demo": "npm run seed:demo -w backend",
+    "nettoyer:donnees": "npm run nettoyer:donnees -w backend",
+    "seed:demo:docker": "docker compose stop app && docker compose run --rm app node backend/dist/scripts/seed-demo.js && docker compose start app",
+    "test:e2e": "playwright test",
+    "build:exe": "npm run build && node scripts/build-exe.mjs",
+    "test:ocr": "npm run test:ocr -w backend --",
+    "test:ocr:generer": "npm run test:ocr:generer -w backend",
+    "test:ocr:opendataloader": "npm run test:ocr:opendataloader -w backend --"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@yao-pkg/pkg": "^6.26.0",
+    "typescript": "^5.6.3",
+    "vite-tsconfig-paths": "^5.1.0",
+    "vitest": "^2.1.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

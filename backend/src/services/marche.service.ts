@@ -1,0 +1,125 @@
+// Partie 8 — Marchés publics et vérification automatique du dossier SECOP
+import { and, desc, eq } from 'drizzle-orm';
+import { db } from '@backend/db/index';
+import { entreprises, marches, piecesSecop } from '@backend/db/schema';
+import type { MarcheVue, NouveauMarcheData, PieceSecopVue, TypePiece } from '@domain/entities';
+import { verifierDossier, type VerificationDossier } from '@domain/rules/secop.rules';
+import { listerPieces } from '@backend/services/secop.service';
+
+const colonnes = {
+  id: marches.id,
+  entrepriseId: marches.entrepriseId,
+  entrepriseNom: entreprises.raisonSociale,
+  numeroDao: marches.numeroDao,
+  autoriteContractante: marches.autoriteContractante,
+  objetMarche: marches.objetMarche,
+  epicentreExecution: marches.epicentreExecution,
+  dateLimiteDepot: marches.dateLimiteDepot,
+  montantCautionExige: marches.montantCautionExige,
+  statutSoumission: marches.statutSoumission,
+  nomPrm: marches.nomPrm,
+};
+
+type Ligne = { [K in keyof typeof colonnes]: unknown };
+function versVue(l: Ligne): MarcheVue {
+  return {
+    ...(l as Omit<MarcheVue, 'dateLimiteDepot' | 'montantCautionExige'>),
+    dateLimiteDepot: (l.dateLimiteDepot as Date).toISOString(),
+    montantCautionExige: Number(l.montantCautionExige),
+  };
+}
+
+// Partie 3.1 du manuel (conformité) · Longueurs maximales des colonnes texte du marché
+export const LONGUEURS_MAX = { numeroDao: 100, autoriteContractante: 255, nomPrm: 255 } as const;
+
+/** Coupe proprement à « max » caractères : sur une fin de mot si possible, espaces superflus retirés. */
+export function tronquerTexte(v: string, max: number): string {
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const coupe = t.slice(0, max);
+  const espace = coupe.lastIndexOf(' ');
+  return (espace > max * 0.6 ? coupe.slice(0, espace) : coupe).replace(/[\s,;:.·-]+$/, '');
+}
+
+/**
+ * Partie 3.1 du manuel (conformité) · Un texte extrait d'un DAO (paragraphe entier) peut dépasser la colonne :
+ * il est tronqué automatiquement, avec un avertissement dans le journal du serveur.
+ */
+export function tronquerChampsMarche<T extends Partial<NouveauMarcheData>>(d: T, journal?: { warn(o: object, m: string): void }): T {
+  for (const [k, max] of Object.entries(LONGUEURS_MAX) as [keyof typeof LONGUEURS_MAX, number][]) {
+    const v = d[k];
+    if (typeof v !== 'string') continue;
+    const court = tronquerTexte(v, max);
+    if (court.length < v.trim().length && v.replace(/\s+/g, ' ').trim().length > max) {
+      journal?.warn({ champ: k, longueurInitiale: v.length, max }, `Champ ${k} tronqué à ${max} caractères`);
+    }
+    (d as Record<string, unknown>)[k] = court;
+  }
+  return d;
+}
+
+/** Contrôles métier : date limite future, caution positive, champs obligatoires. */
+export function validerMarche(d: Partial<NouveauMarcheData>, maintenant = new Date()): string[] {
+  const p: string[] = [];
+  for (const k of ['numeroDao', 'autoriteContractante', 'objetMarche', 'epicentreExecution'] as const) {
+    if (typeof d[k] !== 'string' || !d[k]!.trim()) p.push(`${k} obligatoire`);
+  }
+  // Partie 3.1 du manuel (conformité) · Longueurs maximales des colonnes : un texte extrait d'un DAO peut les dépasser
+  const LONGUEURS = { numeroDao: 100, autoriteContractante: 255, epicentreExecution: 50, nomPrm: 255 } as const;
+  for (const [k, max] of Object.entries(LONGUEURS) as [keyof typeof LONGUEURS, number][]) {
+    const v = d[k];
+    if (typeof v === 'string' && v.trim().length > max) p.push(`${k} trop long (${max} caractères maximum)`);
+  }
+  const date = new Date(String(d.dateLimiteDepot ?? ''));
+  if (Number.isNaN(date.getTime())) p.push('dateLimiteDepot invalide');
+  else if (date.getTime() <= maintenant.getTime()) p.push('la date limite de dépôt doit être dans le futur');
+  if (typeof d.montantCautionExige !== 'number' || !(d.montantCautionExige > 0)) p.push('le montant de la caution doit être positif');
+  else if (d.montantCautionExige >= 1e13) p.push('le montant de la caution est trop élevé');
+  return p;
+}
+
+/** Le marché est toujours rattaché à l'entreprise de l'utilisateur (valeur du client ignorée). */
+export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): Promise<MarcheVue> {
+  const [cree] = await db.insert(marches).values({
+    entrepriseId,
+    numeroDao: d.numeroDao.trim(),
+    autoriteContractante: d.autoriteContractante.trim(),
+    objetMarche: d.objetMarche.trim(),
+    epicentreExecution: d.epicentreExecution.trim().toUpperCase(),
+    dateLimiteDepot: new Date(d.dateLimiteDepot),
+    montantCautionExige: String(d.montantCautionExige),
+    nomPrm: d.nomPrm?.trim() || null,
+  }).returning({ id: marches.id });
+  return (await getMarcheById(cree.id, entrepriseId))!.marche;
+}
+
+export async function getMarches(entrepriseId: number): Promise<MarcheVue[]> {
+  const lignes = await db.select(colonnes).from(marches)
+    .leftJoin(entreprises, eq(marches.entrepriseId, entreprises.id))
+    .where(eq(marches.entrepriseId, entrepriseId))
+    .orderBy(desc(marches.dateLimiteDepot));
+  return lignes.map(versVue);
+}
+
+/** Marché + pièces SECOP de l'entreprise liée (statut au jour) + vérification à la date limite. */
+export async function getMarcheById(id: number, entrepriseId: number): Promise<{ marche: MarcheVue; pieces: PieceSecopVue[]; verification: VerificationDossier | null } | null> {
+  const [ligne] = await db.select(colonnes).from(marches)
+    .leftJoin(entreprises, eq(marches.entrepriseId, entreprises.id))
+    .where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId)));
+  if (!ligne) return null;
+  const marche = versVue(ligne);
+  const pieces = marche.entrepriseId ? await listerPieces(marche.entrepriseId) : [];
+  const verification = marche.entrepriseId ? verifierDossier(pieces, marche.dateLimiteDepot.slice(0, 10)) : null;
+  return { marche, pieces, verification };
+}
+
+/** Vérification du dossier à la date limite de dépôt du marché (pas à la date du jour). */
+export async function verifierDossierMarche(id: number, entrepriseId: number): Promise<VerificationDossier | 'MARCHE_INTROUVABLE' | 'SANS_ENTREPRISE'> {
+  const [m] = await db.select({ entrepriseId: marches.entrepriseId, dateLimiteDepot: marches.dateLimiteDepot })
+    .from(marches).where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId)));
+  if (!m) return 'MARCHE_INTROUVABLE';
+  if (!m.entrepriseId) return 'SANS_ENTREPRISE';
+  const pieces = await db.select({ typePiece: piecesSecop.typePiece, dateExpiration: piecesSecop.dateExpiration })
+    .from(piecesSecop).where(eq(piecesSecop.entrepriseId, m.entrepriseId));
+  return verifierDossier(pieces as { typePiece: TypePiece; dateExpiration: string }[], m.dateLimiteDepot.toISOString().slice(0, 10));
+}

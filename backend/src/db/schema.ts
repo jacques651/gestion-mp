@@ -1,0 +1,167 @@
+// Partie 15.1 · Schéma de la base (Drizzle ORM + PGlite)
+import {
+  pgTable, serial, varchar, text, integer, boolean, numeric, date, timestamp, uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+// Entreprises soumissionnaires
+export const entreprises = pgTable('entreprises', {
+  id: serial('id').primaryKey(),
+  raisonSociale: varchar('raison_sociale', { length: 255 }).notNull(),
+  ifu: varchar('ifu', { length: 50 }).notNull().unique(),
+  rccm: varchar('rccm', { length: 50 }),
+  regimeImposition: varchar('regime_imposition', { length: 10 }).notNull().default('RNI'),
+  statutJeunePme: boolean('statut_jeune_pme').notNull().default(false),
+  // Partie 5 du manuel · informations du papier en-tête et de la signature
+  adresse: varchar('adresse', { length: 255 }),
+  telephone: varchar('telephone', { length: 50 }),
+  email: varchar('email', { length: 100 }),
+  banqueCaution: varchar('banque_caution', { length: 100 }),
+  qualiteSignataire: varchar('qualite_signataire', { length: 100 }),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Pièces administratives SECOP · typePiece : ASF | CNSS | ANPE | ATT_SOU
+export const piecesSecop = pgTable('pieces_secop', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  typePiece: varchar('type_piece', { length: 50 }).notNull(),
+  numeroAttestation: varchar('numero_attestation', { length: 100 }),
+  dateDelivrance: date('date_delivrance'),
+  dateExpiration: date('date_expiration').notNull(),
+  fichierPdfPath: varchar('fichier_pdf_path', { length: 255 }),
+  statutValidite: varchar('statut_validite', { length: 20 }).default('VALIDE'),
+});
+
+// Partie 13.3 · Mercuriale des prix (une version par article / épicentre / année)
+export const mercurialePrix = pgTable(
+  'mercuriale_prix',
+  {
+    id: serial('id').primaryKey(),
+    codeArticle: varchar('code_article', { length: 50 }).notNull(),
+    designation: text('designation').notNull(),
+    unite: varchar('unite', { length: 50 }).notNull(),
+    epicentre: varchar('epicentre', { length: 50 }).notNull(),
+    anneeVersion: integer('annee_version').notNull(),
+    prixMinimum: numeric('prix_minimum', { precision: 15, scale: 2 }).notNull(),
+    prixMoyen: numeric('prix_moyen', { precision: 15, scale: 2 }).notNull(),
+    prixMaximum: numeric('prix_maximum', { precision: 15, scale: 2 }).notNull(),
+  },
+  (t) => [uniqueIndex('mercuriale_article_epicentre_annee_uq').on(t.codeArticle, t.epicentre, t.anneeVersion)]
+);
+
+// Marchés (DAO) suivis
+export const marches = pgTable('marches', {
+  id: serial('id').primaryKey(),
+  // Partie 8 · Entreprise qui soumissionne (dont les pièces SECOP sont vérifiées)
+  entrepriseId: integer('entreprise_id').references(() => entreprises.id),
+  numeroDao: varchar('numero_dao', { length: 100 }).notNull(),
+  autoriteContractante: varchar('autorite_contractante', { length: 255 }).notNull(),
+  objetMarche: text('objet_marche').notNull(),
+  epicentreExecution: varchar('epicentre_execution', { length: 50 }).notNull(),
+  dateLimiteDepot: timestamp('date_limite_depot').notNull(),
+  montantCautionExige: numeric('montant_caution_exige', { precision: 15, scale: 2 }).notNull(),
+  statutSoumission: varchar('statut_soumission', { length: 20 }).default('BROUILLON'),
+  // Partie 5 du manuel · « À l'attention de » : Personne Responsable des Marchés (facultatif)
+  nomPrm: varchar('nom_prm', { length: 255 }),
+});
+
+// Lignes du bordereau des prix de l'offre financière
+export const lignesOffreFinanciere = pgTable('lignes_offre_financiere', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id),
+  numItem: varchar('num_item', { length: 10 }).notNull(),
+  designationDao: text('designation_dao').notNull(),
+  quantite: numeric('quantite', { precision: 12, scale: 2 }).notNull(),
+  prixUnitaireProposeHt: numeric('prix_unitaire_propose_ht', { precision: 15, scale: 2 }).notNull(),
+  mercurialeArticleId: integer('mercuriale_article_id').references(() => mercurialePrix.id),
+  alerteMercuriale: varchar('alerte_mercuriale', { length: 20 }).default('CONFORME'),
+});
+
+// Partie 8 · Groupement d'entreprises (un groupement par marché)
+export const groupements = pgTable('groupements', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().unique().references(() => marches.id),
+  mandataireId: integer('mandataire_id').notNull().references(() => entreprises.id),
+  type: varchar('type', { length: 20 }).notNull(), // SOLIDAIRE | CONJOINT
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const groupementMembres = pgTable('groupement_membres', {
+  id: serial('id').primaryKey(),
+  groupementId: integer('groupement_id').notNull().references(() => groupements.id, { onDelete: 'cascade' }),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  partTravaux: numeric('part_travaux', { precision: 5, scale: 2 }).notNull(),
+  // Partie 8.3 · Capacités déclarées par le membre pour ce groupement
+  chiffreAffairesMoyen: numeric('chiffre_affaires_moyen', { precision: 15, scale: 2 }).notNull().default('0'),
+  materielCles: integer('materiel_cles').notNull().default(0),
+  experiencesSimilaires: integer('experiences_similaires').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Partie 22 · Utilisateurs (authentification, un utilisateur appartient à une entreprise)
+export const utilisateurs = pgTable('utilisateurs', {
+  id: serial('id').primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  motDePasseHache: varchar('mot_de_passe_hache', { length: 255 }).notNull(),
+  nom: varchar('nom', { length: 255 }),
+  role: varchar('role', { length: 20 }).notNull().default('SOUMISSIONNAIRE'), // ADMIN | SOUMISSIONNAIRE
+  entrepriseId: integer('entreprise_id').references(() => entreprises.id),
+  // Partie 26 · Compte créé avec un mot de passe par défaut : changement exigé
+  doitChangerMotDePasse: boolean('doit_changer_mdp').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Partie 5 · Journal des lettres de soumission générées (une ligne par téléchargement)
+export const lettresGenerees = pgTable('lettres_generees', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  validiteJours: integer('validite_jours').notNull(),
+  lieu: varchar('lieu', { length: 80 }).notNull(),
+  signataireNom: varchar('signataire_nom', { length: 100 }),
+  qualiteSignataire: varchar('qualite_signataire', { length: 100 }),
+  financementExterieur: boolean('financement_exterieur').notNull().default(false),
+  totalTTC: numeric('total_ttc', { precision: 15, scale: 2 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Partie 10 · Page de garde personnalisée d'un marché
+export const pagesDeGarde = pgTable('pages_de_garde', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().unique().references(() => marches.id),
+  titre: varchar('titre', { length: 200 }).notNull(),
+  sousTitre: varchar('sous_titre', { length: 600 }).notNull().default(''),
+  avecLogo: boolean('avec_logo').notNull().default(true),
+});
+
+// Partie 6 · Experts proposés (CV) ; diplômes et expériences en JSON
+export const experts = pgTable('experts', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  nomComplet: varchar('nom_complet', { length: 150 }).notNull(),
+  postePropose: varchar('poste_propose', { length: 150 }).notNull(),
+  dateNaissance: varchar('date_naissance', { length: 10 }),
+  nationalite: varchar('nationalite', { length: 60 }),
+  telephone: varchar('telephone', { length: 50 }),
+  email: varchar('email', { length: 100 }),
+  anneesExperience: integer('annees_experience').notNull().default(0),
+  langues: varchar('langues', { length: 200 }),
+  diplomes: text('diplomes').notNull().default('[]'),
+  experiences: text('experiences').notNull().default('[]'),
+  referencesTexte: text('references_texte').notNull().default(''),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Types inférés (lecture / insertion)
+export type Entreprise = typeof entreprises.$inferSelect;
+export type NouvelleEntreprise = typeof entreprises.$inferInsert;
+export type PieceSecop = typeof piecesSecop.$inferSelect;
+export type NouvellePieceSecop = typeof piecesSecop.$inferInsert;
+export type MercurialePrix = typeof mercurialePrix.$inferSelect;
+export type NouveauMercurialePrix = typeof mercurialePrix.$inferInsert;
+export type Marche = typeof marches.$inferSelect;
+export type NouveauMarche = typeof marches.$inferInsert;
+export type LigneOffreFinanciere = typeof lignesOffreFinanciere.$inferSelect;
+export type NouvelleLigneOffreFinanciere = typeof lignesOffreFinanciere.$inferInsert;
+export type Utilisateur = typeof utilisateurs.$inferSelect;
+export type NouvelUtilisateur = typeof utilisateurs.$inferInsert;

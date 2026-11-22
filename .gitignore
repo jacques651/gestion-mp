@@ -1,0 +1,38 @@
+# Partie 1 — Fichiers ignorés
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.*
+.vite/
+coverage/
+# Données et sauvegardes locales (ne jamais versionner la base)
+data/*
+!data/.gitkeep
+sauvegardes/*
+!sauvegardes/.gitkeep
+.DS_Store
+Thumbs.db
+
+# Build du frontend servi par le backend
+backend/public/
+
+# Partie 23 : clé privée du fournisseur de licences (NE JAMAIS diffuser)
+licence-fournisseur/
+
+# Partie 26 : rapports Playwright
+playwright-report/
+test-results/
+
+# Partie 26 : fichiers d exemple generes pour la demonstration
+demo-sortie/
+
+# Partie 21.2 : kit portable et cache de telechargement
+Kit_Portable_GESTION_MP/
+.cache-kit/
+
+# Partie 21.2 : executable Windows
+build-exe/
+GestionMP.exe
+Livraison_GestionMP/

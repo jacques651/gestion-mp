@@ -1,0 +1,66 @@
+/* Partie 20.3 · Thème Vert-ardoise et variante claire */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Mode sombre (défaut) */
+:root {
+  color-scheme: dark;
+  --tk-bg-app: #060b0a;
+  --tk-bg-sidebar: #071114;
+  --tk-bg-panel: #0a1412;
+  --tk-bg-card: #0d1816;
+  --tk-border: #1a332e;
+  --tk-border-accent: #14b8a6;
+  --tk-accent: #14b8a6;
+  --tk-accent-hover: #0d9488;
+  --tk-text-main: #f8fafc;
+  --tk-text-muted: #94a3b8;
+  --tk-grad-dark: linear-gradient(120deg, #02060a 0%, #071114 35%, #10221f 70%, #1f3a3c 100%);
+  --tk-grad-sidebar: linear-gradient(180deg, #071114 0%, #02060a 100%);
+  --tk-halo: radial-gradient(circle at 95% -30%, rgba(20,184,166,.15), transparent 50%);
+  --tk-surface: var(--tk-bg-card);
+  --tk-ink: var(--tk-text-main);
+  --tk-muted: var(--tk-text-muted);
+  --tk-shadow-card: none;
+  --tk-grad-primary: linear-gradient(135deg, var(--tk-accent), var(--tk-accent-hover));
+}
+
+/* Partie 20.5 · Mode clair : séparer visuellement les cartes du fond de page. */
+:root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --tk-bg-app: #f2f6f5;
+  --tk-bg-sidebar: #ffffff;
+  --tk-bg-panel: #f8fafc;
+  --tk-bg-card: #ffffff;
+  --tk-border: #e3ebe8;
+  --tk-border-accent: #0f766e;
+  --tk-accent: #0f766e;
+  --tk-accent-hover: #115e59;
+  --tk-text-main: #0f172a;
+  --tk-text-muted: #64748b;
+  --tk-grad-dark: linear-gradient(#f2f6f5, #f2f6f5);
+  --tk-grad-sidebar: linear-gradient(180deg, #ffffff 0%, #f2f6f5 100%);
+  --tk-halo: radial-gradient(circle at 95% -30%, rgba(15,118,110,.08), transparent 50%);
+  --tk-surface: #ffffff;
+  --tk-ink: #0f172a;
+  --tk-muted: #64748b;
+  --tk-shadow-card: 0 4px 12px -2px rgba(15,23,42,.08), 0 2px 4px -2px rgba(15,23,42,.05);
+}
+
+@layer components {
+  /* Partie 20.5 : appliquer l'ombre aux cartes existantes tout en laissant les utilitaires prioritaires. */
+  :where(:root:not([data-theme="dark"])) :where(.bg-tk-card.rounded-xl, .bg-tk-card.rounded-lg) {
+    box-shadow: var(--tk-shadow-card);
+  }
+
+  :where(:root:not([data-theme="dark"])) :where(button, a, span).bg-tk-accent {
+    background-image: var(--tk-grad-primary);
+  }
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--tk-bg-app);
+  color: var(--tk-text-main);
+}

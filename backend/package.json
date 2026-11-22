@@ -1,0 +1,42 @@
+{
+  "name": "@gestion-mp/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "esbuild src/server.ts src/scripts/seed-mercuriale.ts src/scripts/seed-demo.ts src/scripts/nettoyer-donnees.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outbase=src --outdir=dist",
+    "start": "node dist/server.js",
+    "seed": "tsx src/db/seed.ts",
+    "seed:mercuriale": "tsx src/scripts/seed-mercuriale.ts",
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "nettoyer:donnees": "tsx src/scripts/nettoyer-donnees.ts",
+    "test:ocr": "tsx src/scripts/test-ocr.ts",
+    "test:ocr:generer": "tsx src/scripts/generer-dao-test.ts",
+    "test:ocr:opendataloader": "tsx src/scripts/test-ocr-opendataloader.ts"
+  },
+  "dependencies": {
+    "@archiver/archiver": "^0.3.0",
+    "@electric-sql/pglite": "^0.5.16",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/multipart": "^10.1.8",
+    "@fastify/static": "^10.1.11",
+    "@opendataloader/pdf": "^2.5.22",
+    "bcryptjs": "^3.0.3",
+    "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.12.8",
+    "is-stream": "^4.0.1",
+    "jsonwebtoken": "^9.0.3",
+    "pdfkit": "^0.20.2"
+  },
+  "devDependencies": {
+    "@kreuzberg/node": "^4.10.2",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^22.20.5",
+    "@types/pdfkit": "^0.17.7",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  }
+}

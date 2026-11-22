@@ -1,0 +1,25 @@
+# Partie 21.1 — Exclusions du contexte Docker
+node_modules
+**/node_modules
+data/
+sauvegardes/
+dist/
+**/dist
+backend/public/
+public/
+.git
+*.md
+.env
+.env.*
+*.log
+licence-fournisseur/
+demo-sortie/
+
+# Partie 21.2 : kit portable
+Kit_Portable_GESTION_MP
+.cache-kit
+
+# Partie 21.2 : executable Windows
+build-exe
+GestionMP.exe
+Livraison_GestionMP

@@ -1,0 +1,132 @@
+// Partie 19.3 — Lignes de l'offre financière d'un marché, contrôlées par la mercuriale
+import { and, asc, count, desc, eq, ilike } from 'drizzle-orm';
+import { db } from '@backend/db/index';
+import { lignesOffreFinanciere, marches, mercurialePrix, type MercurialePrix } from '@backend/db/schema';
+import type { ArticleMercuriale, LigneOffreVue, NouvelleLigneData } from '@domain/entities';
+import { verifierPrixMercuriale, type ResultatVerificationPrix } from '@domain/rules/mercuriale.rules';
+import { appliquerRabais } from '@domain/rules/debourse.rules';
+
+function versArticle(l: MercurialePrix): ArticleMercuriale {
+  return {
+    id: l.id, codeArticle: l.codeArticle, designation: l.designation, unite: l.unite, epicentre: l.epicentre,
+    anneeVersion: l.anneeVersion, prixMinimum: Number(l.prixMinimum), prixMoyen: Number(l.prixMoyen), prixMaximum: Number(l.prixMaximum),
+  };
+}
+
+/** Marché de l'entreprise (null si inexistant ou appartenant à une autre entreprise). */
+export async function marcheDeLEntreprise(marcheId: number, entrepriseId: number) {
+  const [m] = await db.select({ id: marches.id, epicentre: marches.epicentreExecution }).from(marches)
+    .where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  return m ?? null;
+}
+
+/** Articles de la mercuriale d'un épicentre (version la plus récente de chaque code). */
+export async function listerArticles(epicentre: string): Promise<ArticleMercuriale[]> {
+  const lignes = await db.select().from(mercurialePrix)
+    .where(eq(mercurialePrix.epicentre, epicentre.toUpperCase()))
+    .orderBy(asc(mercurialePrix.codeArticle), desc(mercurialePrix.anneeVersion));
+  const vus = new Set<string>();
+  return lignes.filter((l) => !vus.has(l.codeArticle) && vus.add(l.codeArticle)).map(versArticle);
+}
+
+/**
+ * Recherche de l'article : 1) identifiant choisi dans la liste, 2) code article, 3) désignation exacte
+ * (insensible à la casse), toujours dans l'épicentre d'exécution du marché, version la plus récente.
+ */
+async function trouverArticle(d: Partial<NouvelleLigneData>, epicentre: string): Promise<ArticleMercuriale | undefined> {
+  const base = () => db.select().from(mercurialePrix);
+  let ligne: MercurialePrix | undefined;
+  if (d.mercurialeArticleId) {
+    [ligne] = await base().where(and(eq(mercurialePrix.id, d.mercurialeArticleId), eq(mercurialePrix.epicentre, epicentre)));
+  } else if (d.codeArticle?.trim()) {
+    [ligne] = await base().where(and(eq(mercurialePrix.codeArticle, d.codeArticle.trim()), eq(mercurialePrix.epicentre, epicentre)))
+      .orderBy(desc(mercurialePrix.anneeVersion)).limit(1);
+  } else if (d.designation?.trim()) {
+    [ligne] = await base().where(and(ilike(mercurialePrix.designation, d.designation.trim()), eq(mercurialePrix.epicentre, epicentre)))
+      .orderBy(desc(mercurialePrix.anneeVersion)).limit(1);
+  }
+  return ligne ? versArticle(ligne) : undefined;
+}
+
+/** Vérification sans enregistrement (retour en temps réel pendant la saisie). */
+export async function verifierLigne(
+  d: Partial<NouvelleLigneData>, epicentre: string
+): Promise<ResultatVerificationPrix & { article: ArticleMercuriale | null }> {
+  const article = await trouverArticle(d, epicentre);
+  return { ...verifierPrixMercuriale(Number(d.prixUnitaireHT), article), article: article ?? null };
+}
+
+export async function listerLignes(marcheId: number): Promise<LigneOffreVue[]> {
+  const lignes = await db.select({
+    id: lignesOffreFinanciere.id, numItem: lignesOffreFinanciere.numItem, designation: lignesOffreFinanciere.designationDao,
+    quantite: lignesOffreFinanciere.quantite, prix: lignesOffreFinanciere.prixUnitaireProposeHt,
+    alerte: lignesOffreFinanciere.alerteMercuriale, codeArticle: mercurialePrix.codeArticle, unite: mercurialePrix.unite,
+  }).from(lignesOffreFinanciere)
+    .leftJoin(mercurialePrix, eq(lignesOffreFinanciere.mercurialeArticleId, mercurialePrix.id))
+    .where(eq(lignesOffreFinanciere.marcheId, marcheId))
+    .orderBy(asc(lignesOffreFinanciere.id));
+  return lignes.map((l) => {
+    const quantite = Number(l.quantite);
+    const prixUnitaireHT = Number(l.prix);
+    return {
+      id: l.id, numItem: l.numItem, designation: l.designation, codeArticle: l.codeArticle, unite: l.unite,
+      quantite, prixUnitaireHT, totalHT: Math.round(quantite * prixUnitaireHT * 100) / 100,
+      alerteMercuriale: (l.alerte ?? 'CONFORME') as LigneOffreVue['alerteMercuriale'],
+    };
+  });
+}
+
+export function validerLigne(d: Partial<NouvelleLigneData>): string[] {
+  const p: string[] = [];
+  if (!d.mercurialeArticleId && !d.codeArticle?.trim() && !d.designation?.trim()) p.push('article obligatoire');
+  if (typeof d.quantite !== 'number' || !(d.quantite > 0)) p.push('quantité positive obligatoire');
+  if (typeof d.prixUnitaireHT !== 'number' || !(d.prixUnitaireHT > 0)) p.push('prix unitaire positif obligatoire');
+  return p;
+}
+
+/** Ajout d'une ligne : le statut mercuriale est calculé côté serveur et enregistré. */
+export async function ajouterLigne(marcheId: number, epicentre: string, d: NouvelleLigneData): Promise<LigneOffreVue> {
+  const article = await trouverArticle(d, epicentre);
+  const { statut } = verifierPrixMercuriale(d.prixUnitaireHT, article);
+  const [{ total }] = await db.select({ total: count() }).from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));
+  const [cree] = await db.insert(lignesOffreFinanciere).values({
+    marcheId,
+    numItem: String(total + 1),
+    designationDao: article?.designation ?? d.designation?.trim() ?? d.codeArticle?.trim() ?? 'Article',
+    quantite: String(d.quantite),
+    prixUnitaireProposeHt: String(d.prixUnitaireHT),
+    mercurialeArticleId: article?.id ?? null,
+    alerteMercuriale: statut,
+  }).returning({ id: lignesOffreFinanciere.id });
+  return (await listerLignes(marcheId)).find((l) => l.id === cree.id)!;
+}
+
+export async function supprimerLigne(marcheId: number, ligneId: number): Promise<boolean> {
+  const r = await db.delete(lignesOffreFinanciere)
+    .where(and(eq(lignesOffreFinanciere.id, ligneId), eq(lignesOffreFinanciere.marcheId, marcheId))).returning({ id: lignesOffreFinanciere.id });
+  return r.length > 0;
+}
+
+/**
+ * Partie 6.3 du manuel — Rabais appliqué de manière uniforme sur l'ensemble du DQE :
+ * chaque prix unitaire est réduit du même pourcentage (arrondi au franc), puis recontrôlé par la mercuriale,
+ * de sorte que le calcul ligne par ligne reste mathématiquement exact.
+ */
+export async function appliquerRabaisUniforme(marcheId: number, rabaisPct: number): Promise<LigneOffreVue[]> {
+  await db.transaction(async (tx) => {
+    const lignes = await tx.select().from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));
+    for (const l of lignes) {
+      const nouveauPrix = appliquerRabais(Number(l.prixUnitaireProposeHt), rabaisPct);
+      let alerte = l.alerteMercuriale ?? 'CONFORME';
+      if (l.mercurialeArticleId) {
+        const [a] = await tx.select().from(mercurialePrix).where(eq(mercurialePrix.id, l.mercurialeArticleId));
+        if (a) alerte = verifierPrixMercuriale(nouveauPrix, versArticle(a)).statut;
+      } else {
+        alerte = verifierPrixMercuriale(nouveauPrix, undefined).statut;
+      }
+      await tx.update(lignesOffreFinanciere).set({ prixUnitaireProposeHt: String(nouveauPrix), alerteMercuriale: alerte })
+        .where(eq(lignesOffreFinanciere.id, l.id));
+    }
+  });
+  return listerLignes(marcheId);
+}
