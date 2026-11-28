@@ -17,17 +17,41 @@ export interface ResultatLecture {
   total: number;
   /** Partie 13.4 · Texte des lignes de titre situées au-dessus des en-têtes (année, épicentre…) */
   titre?: string;
+  /** Partie 13.4 · Intitulés d'origine des colonnes reconnues */
+  correspondance?: Correspondance;
 }
 
-// Colonnes attendues (en-têtes normalisés : minuscules, sans accents ni espaces)
-const COLONNES = {
-  codeArticle: 'codearticle',
-  designation: 'designation',
-  unite: 'unite',
-  prixMinimum: 'prixminimum',
-  prixMoyen: 'prixmoyen',
-  prixMaximum: 'prixmaximum',
-} as const;
+// Partie 13.4 · Colonnes reconnues par synonymes (en-têtes normalisés : minuscules, sans accents ni espaces).
+// On lit les intitulés tels qu'ils figurent dans la mercuriale, sans imposer nos propres noms.
+type Champ = 'codeArticle' | 'designation' | 'unite' | 'prixMinimum' | 'prixMoyen' | 'prixMaximum' | 'prixUnique';
+const SYNONYMES: [Champ, RegExp][] = [
+  ['codeArticle', /^(codearticle|code|codes|ref|reference|references|numeroarticle|narticle|no|n|numero|num|item|codeproduit)$/],
+  ['designation', /^(designation|designations|libelle|libelles|article|articles|description|intitule|produit|produits|designationdesarticles|natureduproduit|denomination)/],
+  ['unite', /^(unite|unites|u|um|unitedemesure|conditionnement)$/],
+  ['prixMinimum', /^(prix)?(min|minimum|minimal|plancher|bas)(fcfa|ht|cfa)?$|^prixmini/],
+  ['prixMoyen', /^(prix)?(de)?(moy|moyen|moyenne|median|reference)(fcfa|ht|cfa)?$/],
+  ['prixMaximum', /^(prix)?(max|maximum|maximal|plafond|haut)(fcfa|ht|cfa)?$|^prixmaxi/],
+  // Une seule colonne de prix : « Prix Unitaire HT », « PU HT », « Prix »… (minimum = moyen = maximum)
+  ['prixUnique', /^(prixunitaire|pu|prix|prixht|puht|prixunitaireht|prixunitairehtva|prixfcfa|prixunitairefcfa|prixhtva|montant|prixunitairehorstaxe)/],
+];
+
+/** Correspondance détectée : champ interne → intitulé d'origine de la colonne. */
+export type Correspondance = Partial<Record<Champ, string>>;
+
+/** Colonnes d'une ligne d'en-têtes (indices), ou null si ce n'est pas une ligne d'en-têtes. */
+function reperer(ligne: unknown[]): { index: Partial<Record<Champ, number>>; correspondance: Correspondance } | null {
+  const index: Partial<Record<Champ, number>> = {};
+  const correspondance: Correspondance = {};
+  ligne.forEach((c, i) => {
+    const brut = String(c ?? '').trim();
+    const n = normaliserEntete(brut);
+    if (!n) return;
+    const champ = SYNONYMES.find(([k, re]) => index[k] === undefined && re.test(n))?.[0];
+    if (champ) { index[champ] = i; correspondance[champ] = brut.replace(/\s+/g, ' '); }
+  });
+  const prix = ['prixMinimum', 'prixMoyen', 'prixMaximum', 'prixUnique'].some((k) => index[k as Champ] !== undefined);
+  return index.designation !== undefined && prix ? { index, correspondance } : null;
+}
 
 /** "Prix Moyen", "PRIX_MOYEN", "prix moyen " → "prixmoyen" */
 export function normaliserEntete(texte: string): string {
@@ -51,49 +75,50 @@ export function analyserTableau(brut: unknown[][]): ResultatLecture {
   const lignes: LigneMercurialeImport[] = [];
   if (brut.length === 0) return { lignes, erreurs: ['Fichier vide.'], total: 0 };
 
-  // Partie 13.4 · Ligne d'en-têtes : la 1re ligne, ou l'une des 10 premières si le fichier commence par un titre
-  // (« MERCURIALE DES PRIX 2026 · OUAGADOUGOU »). Les lignes au-dessus forment le titre.
-  const estEntete = (l: unknown[]) => l.some((c) => normaliserEntete(String(c ?? '')) === COLONNES.codeArticle);
-  const debut = Math.max(0, brut.slice(0, 10).findIndex(estEntete));
-  const titre = brut.slice(0, debut).flat().map((c) => String(c ?? '').trim()).filter(Boolean).join(' ');
-  brut = brut.slice(debut);
-
-  // Repérage des colonnes
-  const entetes = brut[0].map((c) => normaliserEntete(String(c ?? '')));
-  const index = {} as Record<keyof typeof COLONNES, number>;
-  const manquantes: string[] = [];
-  for (const [cle, nom] of Object.entries(COLONNES) as [keyof typeof COLONNES, string][]) {
-    index[cle] = entetes.indexOf(nom);
-    if (index[cle] === -1) manquantes.push(nom);
-  }
-  if (manquantes.length) {
+  // Partie 13.4 · Ligne d'en-têtes : l'une des 15 premières (le fichier peut commencer par un titre,
+  // « MERCURIALE DES PRIX 2026 · OUAGADOUGOU »). Les lignes au-dessus forment le titre.
+  let debut = -1;
+  let rep: ReturnType<typeof reperer> = null;
+  for (let i = 0; i < Math.min(15, brut.length) && !rep; i++) { rep = reperer(brut[i]); if (rep) debut = i; }
+  if (!rep) {
     return {
       lignes,
-      erreurs: [`Colonnes manquantes : ${manquantes.join(', ')}. Attendu : Code Article, Désignation, Unité, Prix Minimum, Prix Moyen, Prix Maximum.`],
+      erreurs: ['Colonnes manquantes : il faut au moins une colonne de désignation et une colonne de prix (minimum, moyen, maximum, ou un seul « Prix unitaire HT »).'],
       total: 0,
     };
   }
+  const titre = brut.slice(0, debut).flat().map((c) => String(c ?? '').trim()).filter(Boolean).join(' ');
+  brut = brut.slice(debut);
+  const { index, correspondance } = rep;
+  // Prix manquants : repris de la colonne unique, sinon des autres colonnes de prix présentes
+  const colPrix = (k: 'prixMinimum' | 'prixMoyen' | 'prixMaximum') =>
+    index[k] ?? index.prixUnique ?? index.prixMoyen ?? index.prixMinimum ?? index.prixMaximum!;
 
   let total = 0;
   brut.slice(1).forEach((cellules, i) => {
     const numLigne = i + 2 + debut; // numéro de ligne tel que vu dans Excel (titre compris)
-    const texte = (k: keyof typeof COLONNES) => String(cellules[index[k]] ?? '').trim();
+    const texte = (k: Champ) => (index[k] === undefined ? '' : String(cellules[index[k]!] ?? '').replace(/\s+/g, ' ').trim());
     if (cellules.every((c) => String(c ?? '').trim() === '')) return; // ligne vide ignorée
+    // Ligne de chapitre ou en-tête répété (PDF de plusieurs pages) : pas de prix, ignorée sans erreur
+    const prixBrut = String(cellules[colPrix('prixMoyen')] ?? '').trim();
+    if (reperer(cellules) || (!prixBrut && cellules.filter((c) => String(c ?? '').trim()).length <= 2)) return;
     total++;
 
     const ligne: LigneMercurialeImport = {
-      codeArticle: texte('codeArticle'),
+      // Pas de colonne de code : code généré à partir du rang (« L12 »), stable pour un même fichier
+      codeArticle: index.codeArticle === undefined ? `L${total}` : texte('codeArticle'),
       designation: texte('designation'),
       unite: texte('unite'),
-      prixMinimum: lireMontant(cellules[index.prixMinimum]),
-      prixMoyen: lireMontant(cellules[index.prixMoyen]),
-      prixMaximum: lireMontant(cellules[index.prixMaximum]),
+      prixMinimum: lireMontant(cellules[colPrix('prixMinimum')]),
+      prixMoyen: lireMontant(cellules[colPrix('prixMoyen')]),
+      prixMaximum: lireMontant(cellules[colPrix('prixMaximum')]),
     };
 
     const problemes: string[] = [];
     if (!ligne.codeArticle) problemes.push('code article vide');
     if (!ligne.designation) problemes.push('désignation vide');
-    if (!ligne.unite) problemes.push('unité vide');
+    if (!ligne.unite && index.unite !== undefined) problemes.push('unité vide');
+    if (!ligne.unite) ligne.unite = 'U';
     for (const k of ['prixMinimum', 'prixMoyen', 'prixMaximum'] as const) {
       if (!Number.isFinite(ligne[k]) || ligne[k] < 0) problemes.push(`${k} invalide`);
     }
@@ -104,7 +129,7 @@ export function analyserTableau(brut: unknown[][]): ResultatLecture {
     else lignes.push(ligne);
   });
 
-  return { lignes, erreurs, total, titre };
+  return { lignes, erreurs, total, titre, correspondance };
 }
 
 /** CSV simple : séparateur ; ou , détecté sur l'en-tête, guillemets gérés, BOM retiré. */

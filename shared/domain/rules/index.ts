@@ -8,3 +8,4 @@ export * from './groupement.rules';
 export * from './mercuriale-version.rules';
 export * from './comparateur.rules';
 export * from './donnees-requises.rules';
+export * from './oab.rules';

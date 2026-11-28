@@ -2,7 +2,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { entreprises, marches, piecesSecop } from '@backend/db/schema';
-import type { MarcheVue, NouveauMarcheData, PieceSecopVue, TypePiece } from '@domain/entities';
+import type { MarcheVue, NouveauMarcheData, ParametresMarcheData, PieceSecopVue, TypePiece } from '@domain/entities';
 import { verifierDossier, type VerificationDossier } from '@domain/rules/secop.rules';
 import { listerPieces } from '@backend/services/secop.service';
 
@@ -18,14 +18,23 @@ const colonnes = {
   montantCautionExige: marches.montantCautionExige,
   statutSoumission: marches.statutSoumission,
   nomPrm: marches.nomPrm,
+  utiliserMercuriale: marches.utiliserMercuriale,
+  montantPrevisionnelHT: marches.montantPrevisionnelHt,
+  lot: marches.lot,
+  sourceFinancement: marches.sourceFinancement,
+  coefOabBas: marches.coefOabBas,
+  coefOabHaut: marches.coefOabHaut,
 };
 
 type Ligne = { [K in keyof typeof colonnes]: unknown };
 function versVue(l: Ligne): MarcheVue {
   return {
-    ...(l as Omit<MarcheVue, 'dateLimiteDepot' | 'montantCautionExige'>),
+    ...(l as Omit<MarcheVue, 'dateLimiteDepot' | 'montantCautionExige' | 'montantPrevisionnelHT' | 'coefOabBas' | 'coefOabHaut'>),
     dateLimiteDepot: (l.dateLimiteDepot as Date).toISOString(),
     montantCautionExige: Number(l.montantCautionExige),
+    montantPrevisionnelHT: l.montantPrevisionnelHT == null ? null : Number(l.montantPrevisionnelHT),
+    coefOabBas: Number(l.coefOabBas ?? 0.85),
+    coefOabHaut: Number(l.coefOabHaut ?? 1.15),
   };
 }
 
@@ -89,6 +98,10 @@ export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): P
     dateLimiteDepot: new Date(d.dateLimiteDepot),
     montantCautionExige: String(d.montantCautionExige),
     nomPrm: d.nomPrm?.trim() || null,
+    utiliserMercuriale: d.utiliserMercuriale !== false,
+    montantPrevisionnelHt: typeof d.montantPrevisionnelHT === 'number' && d.montantPrevisionnelHT > 0 ? String(d.montantPrevisionnelHT) : null,
+    lot: d.lot?.trim().slice(0, 255) || null,
+    sourceFinancement: d.sourceFinancement?.trim().slice(0, 255) || null,
   }).returning({ id: marches.id });
   return (await getMarcheById(cree.id, entrepriseId))!.marche;
 }
@@ -122,4 +135,31 @@ export async function verifierDossierMarche(id: number, entrepriseId: number): P
   const pieces = await db.select({ typePiece: piecesSecop.typePiece, dateExpiration: piecesSecop.dateExpiration })
     .from(piecesSecop).where(eq(piecesSecop.entrepriseId, m.entrepriseId));
   return verifierDossier(pieces as { typePiece: TypePiece; dateExpiration: string }[], m.dateLimiteDepot.toISOString().slice(0, 10));
+}
+
+/** Partie 6 · Contrôle des paramètres : coefficients entre 0,5 et 1,5, bas inférieur au haut, enveloppe positive. */
+export function validerParametres(d: ParametresMarcheData): string[] {
+  const p: string[] = [];
+  if (d.utiliserMercuriale !== undefined && typeof d.utiliserMercuriale !== 'boolean') p.push('utiliserMercuriale doit être vrai ou faux');
+  if (d.montantPrevisionnelHT != null && !(typeof d.montantPrevisionnelHT === 'number' && d.montantPrevisionnelHT > 0 && d.montantPrevisionnelHT < 1e13)) p.push('montant prévisionnel invalide');
+  for (const k of ['coefOabBas', 'coefOabHaut'] as const) {
+    const v = d[k];
+    if (v !== undefined && !(typeof v === 'number' && v >= 0.5 && v <= 1.5)) p.push(`${k} doit être compris entre 0,5 et 1,5`);
+  }
+  if (typeof d.coefOabBas === 'number' && typeof d.coefOabHaut === 'number' && d.coefOabBas >= d.coefOabHaut) p.push('le coefficient bas doit être inférieur au coefficient haut');
+  return p;
+}
+
+/** Partie 6 · Mise à jour des paramètres de prix d'un marché de l'entreprise (null si introuvable). */
+export async function majParametresMarche(id: number, entrepriseId: number, d: ParametresMarcheData): Promise<MarcheVue | null> {
+  const maj: Partial<typeof marches.$inferInsert> = {};
+  if (d.utiliserMercuriale !== undefined) maj.utiliserMercuriale = d.utiliserMercuriale;
+  if (d.montantPrevisionnelHT !== undefined) maj.montantPrevisionnelHt = d.montantPrevisionnelHT === null ? null : String(d.montantPrevisionnelHT);
+  if (d.coefOabBas !== undefined) maj.coefOabBas = String(d.coefOabBas);
+  if (d.coefOabHaut !== undefined) maj.coefOabHaut = String(d.coefOabHaut);
+  if (Object.keys(maj).length) {
+    const r = await db.update(marches).set(maj).where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id });
+    if (!r.length) return null;
+  }
+  return (await getMarcheById(id, entrepriseId))?.marche ?? null;
 }

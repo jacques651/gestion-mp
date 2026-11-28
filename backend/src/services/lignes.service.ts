@@ -15,7 +15,7 @@ function versArticle(l: MercurialePrix): ArticleMercuriale {
 
 /** Marché de l'entreprise (null si inexistant ou appartenant à une autre entreprise). */
 export async function marcheDeLEntreprise(marcheId: number, entrepriseId: number) {
-  const [m] = await db.select({ id: marches.id, epicentre: marches.epicentreExecution }).from(marches)
+  const [m] = await db.select({ id: marches.id, epicentre: marches.epicentreExecution, utiliserMercuriale: marches.utiliserMercuriale }).from(marches)
     .where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
   return m ?? null;
 }
@@ -61,6 +61,7 @@ export async function listerLignes(marcheId: number): Promise<LigneOffreVue[]> {
     id: lignesOffreFinanciere.id, numItem: lignesOffreFinanciere.numItem, designation: lignesOffreFinanciere.designationDao,
     quantite: lignesOffreFinanciere.quantite, prix: lignesOffreFinanciere.prixUnitaireProposeHt,
     alerte: lignesOffreFinanciere.alerteMercuriale, codeArticle: mercurialePrix.codeArticle, unite: mercurialePrix.unite,
+    uniteDao: lignesOffreFinanciere.uniteDao,
   }).from(lignesOffreFinanciere)
     .leftJoin(mercurialePrix, eq(lignesOffreFinanciere.mercurialeArticleId, mercurialePrix.id))
     .where(eq(lignesOffreFinanciere.marcheId, marcheId))
@@ -69,7 +70,7 @@ export async function listerLignes(marcheId: number): Promise<LigneOffreVue[]> {
     const quantite = Number(l.quantite);
     const prixUnitaireHT = Number(l.prix);
     return {
-      id: l.id, numItem: l.numItem, designation: l.designation, codeArticle: l.codeArticle, unite: l.unite,
+      id: l.id, numItem: l.numItem, designation: l.designation, codeArticle: l.codeArticle, unite: l.unite ?? l.uniteDao,
       quantite, prixUnitaireHT, totalHT: Math.round(quantite * prixUnitaireHT * 100) / 100,
       alerteMercuriale: (l.alerte ?? 'CONFORME') as LigneOffreVue['alerteMercuriale'],
     };
@@ -85,15 +86,17 @@ export function validerLigne(d: Partial<NouvelleLigneData>): string[] {
 }
 
 /** Ajout d'une ligne : le statut mercuriale est calculé côté serveur et enregistré. */
-export async function ajouterLigne(marcheId: number, epicentre: string, d: NouvelleLigneData): Promise<LigneOffreVue> {
-  const article = await trouverArticle(d, epicentre);
-  const { statut } = verifierPrixMercuriale(d.prixUnitaireHT, article);
+// Partie 6 · utiliserMercuriale = false : prix libre, aucun rapprochement ni alerte (statut CONFORME)
+export async function ajouterLigne(marcheId: number, epicentre: string, d: NouvelleLigneData, utiliserMercuriale = true): Promise<LigneOffreVue> {
+  const article = utiliserMercuriale ? await trouverArticle(d, epicentre) : undefined;
+  const statut = utiliserMercuriale ? verifierPrixMercuriale(d.prixUnitaireHT, article).statut : 'CONFORME';
   const [{ total }] = await db.select({ total: count() }).from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));
   const [cree] = await db.insert(lignesOffreFinanciere).values({
     marcheId,
-    numItem: String(total + 1),
+    numItem: d.numItem?.trim().slice(0, 10) || String(total + 1),
     designationDao: article?.designation ?? d.designation?.trim() ?? d.codeArticle?.trim() ?? 'Article',
     quantite: String(d.quantite),
+    uniteDao: d.unite?.trim().slice(0, 30) || null,
     prixUnitaireProposeHt: String(d.prixUnitaireHT),
     mercurialeArticleId: article?.id ?? null,
     alerteMercuriale: statut,
@@ -113,12 +116,14 @@ export async function supprimerLigne(marcheId: number, ligneId: number): Promise
  * de sorte que le calcul ligne par ligne reste mathématiquement exact.
  */
 export async function appliquerRabaisUniforme(marcheId: number, rabaisPct: number): Promise<LigneOffreVue[]> {
+  const [{ libre }] = await db.select({ libre: marches.utiliserMercuriale }).from(marches).where(eq(marches.id, marcheId));
   await db.transaction(async (tx) => {
     const lignes = await tx.select().from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));
     for (const l of lignes) {
       const nouveauPrix = appliquerRabais(Number(l.prixUnitaireProposeHt), rabaisPct);
       let alerte = l.alerteMercuriale ?? 'CONFORME';
-      if (l.mercurialeArticleId) {
+      if (libre === false) alerte = 'CONFORME';
+      else if (l.mercurialeArticleId) {
         const [a] = await tx.select().from(mercurialePrix).where(eq(mercurialePrix.id, l.mercurialeArticleId));
         if (a) alerte = verifierPrixMercuriale(nouveauPrix, versArticle(a)).statut;
       } else {

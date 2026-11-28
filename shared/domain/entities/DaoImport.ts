@@ -17,6 +17,21 @@ export interface MetadonneesDao {
   /** HH:mm, si l'heure figure dans le DAO */
   heureLimite?: string;
   caution?: number;
+  /** Partie 3.1 · Source de financement globale (« Fonds Miniers de Développement (FMD) /Fonds Propres »). */
+  sourceFinancement?: string;
+  /** Partie 3.1 · Lots du DAO avec enveloppe prévisionnelle et caution propres à chacun. */
+  lots?: LotDao[];
+}
+
+/** Partie 3.1 · Un lot du DAO. « tableau » : indice du DQE correspondant dans « tableaux » (même ordre). */
+export interface LotDao {
+  numero: number;
+  intitule?: string;
+  montantHT?: number;
+  montantTTC?: number;
+  caution?: number;
+  source?: string;
+  tableau?: number;
 }
 
 export interface ResultatAnalyseDao {

@@ -1,6 +1,6 @@
 // Partie 3.1 du manuel (conformité) · Lecture d'un DAO : métadonnées (expressions régulières) et tableaux (JSON OpenDataLoader)
 // Fonctions pures, testables sans Java ni PDF.
-import type { LigneDao, MetadonneesDao } from '@domain/entities';
+import type { LigneDao, LotDao, MetadonneesDao } from '@domain/entities';
 import { nettoyerTexte } from '@domain/utils/texte';
 
 const MOIS: Record<string, number> = {
@@ -25,7 +25,9 @@ function coupeMot(t: string, max: number): string {
 
 /** « 400 000 », « 400.000 », « 1 250 000,50 » → nombre (NaN si illisible). */
 export function lireMontantDao(texte: string): number {
-  const s = nettoyerTexte(texte).replace(/[\s  ]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  // Partie 3.1 · « ff », « forfait », « ens » : une unité forfaitaire vaut une quantité de 1
+  if (/^\s*(ff|forfait|forf\.?|ens|ensemble)\s*$/i.test(texte)) return 1;
+  const s = nettoyerTexte(texte).replace(/\s+,/g, ',').replace(/[\s  ]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
   return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
 }
 
@@ -65,6 +67,8 @@ export function extraireNumeroDao(texte: string): string | null {
     { re: new RegExp(String.raw`\b(AOO|AOR|AOI|DPX)\s*${NUM}${REF}`, 'i'), type: (m) => m[1] },
     // « Appel d'Offres Ouvert N° 2026-042 », « Demande de prix n°2026-015 »
     { re: new RegExp(String.raw`(Appel\s+d'\s*Offres?(?:\s+(?:Ouvert|Restreint|International))?|Demande\s+de\s+prix)[^\n]{0,40}?${NUM}${REF}`, 'i'), type: (m) => m[1] },
+    // Partie 3.1 · « Demande de Prix N° : » puis la référence à la ligne suivante (DAO Word)
+    { re: new RegExp(String.raw`(Appel\s+d'\s*Offres?(?:\s+(?:Ouvert|Restreint|International))?|Demande\s+de\s+prix)\s*${NUM}\s*:?\s*\n\s*${REF}`, 'i'), type: (m) => m[1] },
     // « N° DAO : 2026-042 », « DAO N° 2026-042 »
     { re: new RegExp(String.raw`(?:${NUM}D\.?A\.?O\.?|\bD\.?A\.?O\.?\s*${NUM})\s*:?\s*${REF}`, 'i'), type: () => 'DAO' },
     // « Référence : AOO/2026/042 », « Réf. : 2026-042 »
@@ -151,18 +155,24 @@ export function extraireMetadonnees(texte: string): MetadonneesDao {
     }
   }
 
-  // Objet du marché
-  const objet = texte.match(/Objet\s*:\s*([^\n]+)/i);
-  if (objet) {
-    // S'arrête au libellé suivant quand le PDF a fusionné plusieurs lignes en un paragraphe
+  // Objet du marché · les lignes de modèle à compléter (« [insérer…] », « ____ ») sont ignorées
+  const aCompleter = (l: string) => /\[ins[ée]rer|_{3,}|…{2,}|\.{4,}/i.test(l);
+  for (const objet of texte.matchAll(/Objet(?:\s+du\s+march[ée])?\s*:\s*([^\n]+)/gi)) {
+    if (aCompleter(objet[1])) continue;
     const fin = objet[1].search(/\s(?:Date\s+limite|Montant|Caution|Garantie|Financement|Lieu|D[ée]lai|Autorit[ée]|R[ée]f[ée]rence|N°|PRM|Personne\s+responsable)\b/i);
-    m.objet = (fin > 0 ? objet[1].slice(0, fin) : objet[1]).trim().replace(/[.;,]$/, '');
+    m.objet = coupeMot((fin > 0 ? objet[1].slice(0, fin) : objet[1]).trim().replace(/[.;,]$/, ''), 500);
+    break;
+  }
+  if (!m.objet) {
+    // Intitulé de page de garde : « … POUR LES TRAVAUX DE CONSTRUCTION … »
+    const pour = texte.match(/\bPOUR\s+(?:LES\s+|LA\s+|L['’])?((?:TRAVAUX|FOURNITURE|ACQUISITION|PRESTATIONS?|R[ÉE]ALISATION|CONSTRUCTION|SERVICES?)[^\n]{5,})/);
+    if (pour) m.objet = coupeMot(casseTitre(pour[1].trim()).replace(/^./, (c) => c.toUpperCase()), 500);
   }
 
   // Partie 3.1 : la PRM explicitement nommée est conservée comme les autres métadonnées.
-  const prm = texte.match(/(?:Personne\s+responsable\s+des\s+march[ée]s(?:\s*\(PRM\))?|\bPRM)\s*:\s*([^\n]+)/i);
-  if (prm) {
-    const fin = prm[1].search(/\s(?:Objet|Date\s+limite|Montant|Caution|Garantie|Autorit[ée]|Financement)\b/i);
+  const prm = texte.match(/(?:Personne\s+responsable\s+(?:des\s+march[ée]s|de\s+la\s+commande\s+publique)(?:\s*\((?:PRM|PRCP)\))?|\bPRM|\bPRCP)\s*:\s*([^\n]+)/i);
+  if (prm && !aCompleter(prm[1].slice(0, 40))) {
+    const fin = prm[1].search(/\s(?:Objet|Date\s+limite|Montant|Caution|Garantie|Autorit[ée]|Financement|Adresse|T[ée]l[ée]phone)\b/i);
     m.nomPrm = coupeMot((fin > 0 ? prm[1].slice(0, fin) : prm[1]).trim(), 255);
   }
 
@@ -173,7 +183,51 @@ export function extraireMetadonnees(texte: string): MetadonneesDao {
   // Montant de la garantie / caution de soumission
   const caution = extraireCaution(texte);
   if (caution !== null) m.caution = caution;
+
+  // Partie 3.1 · Source de financement (première mention explicite)
+  const src = texte.match(/Source\s+de\s+financement(?:\s+des\s+march[ée]s)?\s*:\s*([^\n;]+)/i);
+  if (src && !/enveloppe|lot\s*\d/i.test(src[1]) && !aCompleter(src[1])) m.sourceFinancement = coupeMot(src[1].trim().replace(/[.;,]$/, ''), 255);
+
+  const lots = extraireLots(texte);
+  if (lots.length) m.lots = lots;
   return m;
+}
+
+const chiffres = (s: string) => lireMontantDao(s.replace(/[^\d\s  .]/g, '').trim());
+
+/**
+ * Partie 3.1 · Lots du DAO : intitulé (« Lot 1 : Construction… »), enveloppe prévisionnelle HT et TTC,
+ * source de financement et caution de chaque lot. Les montants sont lus en chiffres, entre parenthèses.
+ */
+export function extraireLots(texte: string): LotDao[] {
+  texte = nettoyerTexte(texte);
+  const lots = new Map<number, LotDao>();
+  const lot = (n: number) => lots.get(n) ?? (lots.set(n, { numero: n }), lots.get(n)!);
+  // Enveloppe : « Lot 1 : enveloppe prévisionnelle : … (25 423 729) F CFA HTVA ; soit … (30 000 000) F CFA TTC ; source de financement : … »
+  for (const e of texte.matchAll(/Lot\s*(\d{1,2})\s*:\s*(?:enveloppe|montant)\s+pr[ée]visionnel(?:le)?\s*:([^\n]*?)(?=-?\s*Lot\s*\d{1,2}\s*:|\n|$)/gi)) {
+    const l = lot(Number(e[1]));
+    const corps = e[2];
+    const ht = corps.match(/\(([\d\s  .]+)\)[^()]*?HT/i);
+    const ttc = corps.match(/\(([\d\s  .]+)\)[^()]*?TTC/i);
+    if (ht && l.montantHT === undefined) l.montantHT = chiffres(ht[1]);
+    if (ttc && l.montantTTC === undefined) l.montantTTC = chiffres(ttc[1]);
+    const s = corps.match(/source\s+de\s+financement\s*:\s*([^;\n]+)/i);
+    if (s && !l.source) l.source = s[1].trim().replace(/[.;,]$/, '');
+  }
+  // Caution par lot : « Lot 1 : huit cent mille (800 000) F CFA » ou « (800 000) FCFA pour le lot 1 »
+  const zoneCaution = texte.match(/(?:garantie|caution)[^\n]{0,40}soumission[^\n]*/gi) ?? [];
+  for (const z of zoneCaution) {
+    for (const c of z.matchAll(/Lot\s*(\d{1,2})\s*:[^();]*\(([\d\s  .]+)\)\s*F\.?\s*CFA/gi)) if (lot(Number(c[1])).caution === undefined) lot(Number(c[1])).caution = chiffres(c[2]);
+    for (const c of z.matchAll(/\(([\d\s  .]+)\)\s*F\.?\s*CFA\s*pour\s+le\s+lot\s*(\d{1,2})/gi)) if (lot(Number(c[2])).caution === undefined) lot(Number(c[2])).caution = chiffres(c[1]);
+  }
+  // Intitulé : première ligne « Lot N : texte » qui n'est pas une enveloppe ni un montant
+  for (const i of texte.matchAll(/^\s*-?\s*Lot\s*(\d{1,2})\s*:\s*([^\n]{5,})$/gim)) {
+    const t = i[2].trim();
+    if (/enveloppe|pr[ée]visionnel|\(\d{1,3}[\s  .]\d{3}|F\.?\s*CFA/i.test(t)) continue;
+    const l = lots.get(Number(i[1]));
+    if (l && !l.intitule) l.intitule = coupeMot(t.replace(/\s*[;.]$/, ''), 255);
+  }
+  return [...lots.values()].filter((l) => l.montantHT !== undefined || l.caution !== undefined).sort((a, b) => a.numero - b.numero);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,7 +301,8 @@ export function estLigneValide(ligne: Pick<LigneDao, 'designation'>): boolean {
 
 /** Cellule de quantité : nombre simple ou avec séparateur de milliers, jamais une date ni une référence. */
 function estQuantite(cellule: string): boolean {
-  const c = cellule.trim();
+  const c = cellule.trim().replace(/\s+,/g, ',');
+  if (/^(ff|forfait|forf\.?|ens|ensemble)$/i.test(c)) return true;
   if (/\d+\s*[/-]\s*\d+/.test(c)) return false; // date (15/12/2026) ou référence (00/02)
   return /^\d{1,3}(?:[\s  .]\d{3})+(?:,\d+)?$|^\d+(?:[.,]\d+)?$/.test(c);
 }

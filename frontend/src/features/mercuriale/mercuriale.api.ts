@@ -22,6 +22,25 @@ export async function importerMercuriale(fichier: File, epicentre: string, annee
   return corps as ResumeImport;
 }
 
+// Partie 13.4 · Aperçu avant import : colonnes reconnues (intitulés d'origine) et premières lignes
+export interface ApercuMercuriale {
+  correspondance: Partial<Record<'codeArticle' | 'designation' | 'unite' | 'prixMinimum' | 'prixMoyen' | 'prixMaximum' | 'prixUnique', string>>;
+  titre: string;
+  total: number;
+  valides: number;
+  apercu: { codeArticle: string; designation: string; unite: string; prixMinimum: number; prixMoyen: number; prixMaximum: number }[];
+  erreurs: string[];
+}
+
+export async function apercuMercuriale(fichier: File): Promise<ApercuMercuriale> {
+  const donnees = new FormData();
+  donnees.append('fichier', fichier);
+  const rep = await fetch('/api/mercuriale/apercu', { method: 'POST', body: donnees });
+  const corps = await rep.json().catch(() => null);
+  if (!rep.ok) throw new Error(corps?.erreur ?? `Erreur serveur (${rep.status})`);
+  return corps as ApercuMercuriale;
+}
+
 // Partie 13.4 · Consultation d'une mercuriale (épicentre + année)
 
 export interface VersionMercuriale { epicentre: string; anneeVersion: number; nombreArticles: number }

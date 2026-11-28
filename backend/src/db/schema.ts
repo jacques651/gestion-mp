@@ -63,6 +63,14 @@ export const marches = pgTable('marches', {
   statutSoumission: varchar('statut_soumission', { length: 20 }).default('BROUILLON'),
   // Partie 5 du manuel · « À l'attention de » : Personne Responsable des Marchés (facultatif)
   nomPrm: varchar('nom_prm', { length: 255 }),
+  // Partie 6 · Prix libres (sans contrôle mercuriale), enveloppe prévisionnelle, lot et financement du DAO
+  utiliserMercuriale: boolean('utiliser_mercuriale').notNull().default(true),
+  montantPrevisionnelHt: numeric('montant_previsionnel_ht', { precision: 15, scale: 2 }),
+  lot: varchar('lot', { length: 255 }),
+  sourceFinancement: varchar('source_financement', { length: 255 }),
+  // Partie 6 · Coefficients de l'offre anormalement basse / élevée (0,85 et 1,15 par défaut, à vérifier dans les DPAO)
+  coefOabBas: numeric('coef_oab_bas', { precision: 4, scale: 3 }).notNull().default('0.85'),
+  coefOabHaut: numeric('coef_oab_haut', { precision: 4, scale: 3 }).notNull().default('1.15'),
 });
 
 // Lignes du bordereau des prix de l'offre financière
@@ -71,7 +79,9 @@ export const lignesOffreFinanciere = pgTable('lignes_offre_financiere', {
   marcheId: integer('marche_id').notNull().references(() => marches.id),
   numItem: varchar('num_item', { length: 10 }).notNull(),
   designationDao: text('designation_dao').notNull(),
-  quantite: numeric('quantite', { precision: 12, scale: 2 }).notNull(),
+  quantite: numeric('quantite', { precision: 14, scale: 3 }).notNull(),
+  // Partie 6 · Unité reprise du DAO (lignes hors mercuriale ou prix libres)
+  uniteDao: varchar('unite_dao', { length: 30 }),
   prixUnitaireProposeHt: numeric('prix_unitaire_propose_ht', { precision: 15, scale: 2 }).notNull(),
   mercurialeArticleId: integer('mercuriale_article_id').references(() => mercurialePrix.id),
   alerteMercuriale: varchar('alerte_mercuriale', { length: 20 }).default('CONFORME'),

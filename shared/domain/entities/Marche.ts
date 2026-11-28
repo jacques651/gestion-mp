@@ -11,6 +11,22 @@ export interface MarcheVue {
   montantCautionExige: number;
   statutSoumission: string | null;
   nomPrm: string | null;
+  /** Partie 6 · Faux : prix libres, aucune alerte mercuriale. */
+  utiliserMercuriale: boolean;
+  /** Partie 6 · Enveloppe prévisionnelle HT du DAO (montant E de la formule de l'offre anormalement basse). */
+  montantPrevisionnelHT: number | null;
+  lot: string | null;
+  sourceFinancement: string | null;
+  coefOabBas: number;
+  coefOabHaut: number;
+}
+
+/** Partie 6 · Paramètres modifiables d'un marché (page Détail marché). */
+export interface ParametresMarcheData {
+  utiliserMercuriale?: boolean;
+  montantPrevisionnelHT?: number | null;
+  coefOabBas?: number;
+  coefOabHaut?: number;
 }
 
 export interface NouveauMarcheData {
@@ -24,6 +40,11 @@ export interface NouveauMarcheData {
   montantCautionExige: number;
   /** Partie 5 du manuel — Personne Responsable des Marchés (facultatif). */
   nomPrm?: string;
+  /** Partie 6 · Facultatifs, repris du DAO importé. */
+  utiliserMercuriale?: boolean;
+  montantPrevisionnelHT?: number;
+  lot?: string;
+  sourceFinancement?: string;
 }
 
 /** Partie 19.3 — Ligne du bordereau des prix d'un marché. */
@@ -46,4 +67,7 @@ export interface NouvelleLigneData {
   designation?: string;
   quantite: number;
   prixUnitaireHT: number;
+  /** Partie 6 · Numéro d'article et unité repris du DAO (« I.2 », « m² »). */
+  numItem?: string;
+  unite?: string;
 }

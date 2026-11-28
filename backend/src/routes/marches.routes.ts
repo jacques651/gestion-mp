@@ -1,7 +1,7 @@
 // Partie 8 · Routes HTTP des marchés publics
 import type { FastifyInstance } from 'fastify';
-import type { NouveauMarcheData, NouvelleLigneData } from '@domain/entities';
-import { creerMarche, getMarcheById, tronquerChampsMarche, getMarches, validerMarche, verifierDossierMarche } from '@backend/services/marche.service';
+import type { NouveauMarcheData, NouvelleLigneData, ParametresMarcheData } from '@domain/entities';
+import { creerMarche, getMarcheById, majParametresMarche, validerParametres, tronquerChampsMarche, getMarches, validerMarche, verifierDossierMarche } from '@backend/services/marche.service';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import { genererLettreSoumission } from '@backend/services/pdf.service';
 import { enregistrerLettre, listerLettres } from '@backend/services/lettres-generees.service';
@@ -36,6 +36,16 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     return { ...detail, lignes: await listerLignes(detail.marche.id) };
   });
 
+  // Partie 6 · Paramètres de prix : mercuriale ou prix libres, enveloppe prévisionnelle, coefficients OAB
+  app.put<{ Params: { id: string }; Body: ParametresMarcheData }>('/api/marches/:id/parametres', async (req, reply) => {
+    const d = req.body ?? {};
+    const problemes = validerParametres(d);
+    if (problemes.length) return reply.code(400).send({ erreur: `Paramètres invalides : ${problemes.join(', ')}.` });
+    const m = await majParametresMarche(Number(req.params.id), entrepriseCourante(req), d);
+    if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    return m;
+  });
+
   app.get<{ Params: { id: string } }>('/api/marches/:id/verifier-dossier', async (req, reply) => {
     const r = await verifierDossierMarche(Number(req.params.id), entrepriseCourante(req));
     if (r === 'MARCHE_INTROUVABLE') return reply.code(404).send({ erreur: 'Marché introuvable.' });
@@ -51,6 +61,8 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
     if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
     if (typeof req.body?.prixUnitaireHT !== 'number') return reply.code(400).send({ erreur: 'prixUnitaireHT (nombre) obligatoire.' });
+    // Partie 6 · Prix libres : aucun contrôle mercuriale
+    if (!m.utiliserMercuriale) return { statut: 'CONFORME', message: 'Prix libre : la mercuriale n’est pas utilisée pour ce marché.', article: null };
     return verifierLigne(req.body, m.epicentre);
   });
 
@@ -60,7 +72,7 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     const d = req.body ?? {};
     const problemes = validerLigne(d);
     if (problemes.length) return reply.code(400).send({ erreur: `Ligne invalide : ${problemes.join(', ')}.` });
-    return reply.code(201).send(await ajouterLigne(m.id, m.epicentre, d as NouvelleLigneData));
+    return reply.code(201).send(await ajouterLigne(m.id, m.epicentre, d as NouvelleLigneData, m.utiliserMercuriale));
   });
 
   app.delete<{ Params: { id: string; ligneId: string } }>('/api/marches/:id/lignes/:ligneId', async (req, reply) => {

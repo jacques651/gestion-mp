@@ -7,6 +7,7 @@ import { Briefcase, Loader2, Plus, Trash2, ArrowLeft, FileDown, FolderDown, User
 import type { ArticleMercuriale } from '@domain/entities';
 import type { StatutAlerte } from '@domain/rules/mercuriale.rules';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
+import { BandeauPrix } from '@frontend/features/offres/BandeauPrix';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { AlerteStatut } from '@frontend/components/AlerteStatut';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
@@ -54,7 +55,9 @@ export function MarcheDetailPage() {
   const [lieu, setLieu] = useState('Ouagadougou');
   const [financementExterieur, setFinancementExterieur] = useState(false);
   const [manquants, setManquants] = useState<string[]>([]);
-  useEffect(() => { getEntreprise().then((e) => setManquants(champsLettreManquants(e))).catch(() => setManquants([])); }, []);
+  // Partie 6 · Régime fiscal de l'entreprise pour la TVA du bandeau
+  const [regime, setRegime] = useState('RNI');
+  useEffect(() => { getEntreprise().then((e) => { setManquants(champsLettreManquants(e)); setRegime(e.regimeImposition ?? 'RNI'); }).catch(() => setManquants([])); }, []);
 
   // Formulaire d'ajout. Partie 13.3 · pré-remplissage depuis le comparateur (?article=, ?designation=, ?quantite=, ?prix=)
   // HORS : article absent de la mercuriale, saisi par sa désignation
@@ -183,6 +186,8 @@ export function MarcheDetailPage() {
 
       {/* En-tête du marché */}
       <PageBanner titre={uneLigne(m.objetMarche)} description={`${uneLigne(m.numeroDao)} · ${uneLigne(m.autoriteContractante)}`} icone={<Briefcase className="h-5 w-5" />} />
+      <BandeauPrix marche={m} totauxLignesHT={detail.lignes.map((l) => l.totalHT)} regimeImposition={regime} financementExterieur={financementExterieur}
+        onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
       <div className="grid gap-3 sm:grid-cols-4">
         {[
           ['Date limite de dépôt', dateHeure(m.dateLimiteDepot)],
@@ -290,9 +295,12 @@ export function MarcheDetailPage() {
                 <td className="whitespace-nowrap p-3 text-right">{fcfa(l.prixUnitaireHT)}</td>
                 <td className="whitespace-nowrap p-3 text-right font-semibold">{fcfa(l.totalHT)}</td>
                 <td className="p-3">
-                  <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${PASTILLE[l.alerteMercuriale].classes}`}>
-                    {PASTILLE[l.alerteMercuriale].libelle}
-                  </span>
+                  {/* Partie 6 · Prix libres : aucune alerte mercuriale */}
+                  {m.utiliserMercuriale ? (
+                    <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${PASTILLE[l.alerteMercuriale].classes}`}>
+                      {PASTILLE[l.alerteMercuriale].libelle}
+                    </span>
+                  ) : <span className="whitespace-nowrap rounded-full border border-slate-500/40 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">Prix libre</span>}
                 </td>
                 <td className="p-3 text-right">
                   <button type="button" onClick={() => supprimer(l.id)} title="Supprimer la ligne"

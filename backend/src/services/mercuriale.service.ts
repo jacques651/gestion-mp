@@ -4,10 +4,53 @@ import type { ArticleMercuriale } from '@domain/entities';
 import { categorieArticle, verifierCorrespondanceMercuriale } from '@domain/rules/mercuriale-version.rules';
 import { db } from '@backend/db/index';
 import { mercurialePrix } from '@backend/db/schema';
-import { analyserTableau, lireCsv, lireXlsx } from '@backend/services/mercuriale-import.parser';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { analyserTableau, lireCsv, lireXlsx, type Correspondance, type LigneMercurialeImport } from '@backend/services/mercuriale-import.parser';
+import { ErreurDao, tableauxBrutsPdf } from '@backend/services/dao-import.service';
 
 /** Partie 13.4 · Fichier refusé avant tout enregistrement (ne correspond pas à la mercuriale choisie). */
 export class ErreurMercuriale extends Error {}
+
+/** Partie 13.4 · Lignes brutes d'un fichier de mercuriale : tableur, CSV, ou PDF (tableaux OpenDataLoader, OCR si scan). */
+export async function lireFichierMercuriale(tampon: Buffer, nomFichier: string): Promise<unknown[][]> {
+  const extension = nomFichier.toLowerCase().split('.').pop();
+  if (extension === 'csv') return lireCsv(tampon.toString('utf8'));
+  if (extension === 'pdf' || tampon.subarray(0, 5).toString() === '%PDF-') return lirePdfMercuriale(tampon);
+  return lireXlsx(tampon);
+}
+
+/** PDF : toutes les lignes de tous les tableaux, dans l'ordre (l'en-tête répété sur chaque page est ignoré à l'analyse). */
+async function lirePdfMercuriale(tampon: Buffer): Promise<unknown[][]> {
+  const fichier = path.join(os.tmpdir(), `gmp-merc-${crypto.randomUUID()}.pdf`);
+  fs.writeFileSync(fichier, tampon, { mode: 0o600 });
+  try {
+    try { return await tableauxBrutsPdf(fichier); } catch (e) {
+      if (e instanceof ErreurDao) throw new ErreurMercuriale(e.message.replace('Ce DAO', 'Cette mercuriale'));
+      throw e;
+    }
+  } finally {
+    fs.rmSync(fichier, { force: true });
+  }
+}
+
+export interface ApercuMercuriale {
+  correspondance: Correspondance;
+  titre: string;
+  total: number;
+  valides: number;
+  apercu: LigneMercurialeImport[];
+  erreurs: string[];
+}
+
+/** Partie 13.4 · Aperçu avant import : colonnes reconnues (intitulés d'origine) et premières lignes, rien n'est enregistré. */
+export async function apercuMercuriale(tampon: Buffer, nomFichier: string): Promise<ApercuMercuriale> {
+  const brut = await lireFichierMercuriale(tampon, nomFichier);
+  const r = analyserTableau(brut);
+  return { correspondance: r.correspondance ?? {}, titre: r.titre ?? '', total: r.total, valides: r.lignes.length, apercu: r.lignes.slice(0, 50), erreurs: r.erreurs.slice(0, 20) };
+}
 
 export interface ResumeImport {
   total: number;
@@ -22,13 +65,13 @@ export async function importerMercuriale(
   epicentre: string,
   anneeVersion: number
 ): Promise<ResumeImport> {
-  // 1. Lecture du fichier selon son extension
-  const extension = nomFichier.toLowerCase().split('.').pop();
+  // 1. Lecture du fichier selon son extension (.xlsx, .csv ou .pdf)
   let brut: unknown[][];
   try {
-    brut = extension === 'csv' ? lireCsv(tampon.toString('utf8')) : await lireXlsx(tampon);
-  } catch {
-    return { total: 0, inseres: 0, misAJour: 0, erreurs: ['Fichier illisible : vérifiez qu\'il s\'agit bien d\'un .xlsx ou .csv valide.'] };
+    brut = await lireFichierMercuriale(tampon, nomFichier);
+  } catch (e) {
+    if (e instanceof ErreurMercuriale) throw e;
+    return { total: 0, inseres: 0, misAJour: 0, erreurs: ['Fichier illisible : vérifiez qu\'il s\'agit bien d\'un .xlsx, .csv ou .pdf valide.'] };
   }
 
   // 2. Validation ligne par ligne

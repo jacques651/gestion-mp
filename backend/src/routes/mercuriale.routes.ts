@@ -1,12 +1,12 @@
 // Partie 13.4 · Route d'import de la mercuriale officielle (multipart/form-data)
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
-import { consulterMercuriale, ErreurMercuriale, importerMercuriale, listerVersions } from '@backend/services/mercuriale.service';
+import { apercuMercuriale, consulterMercuriale, ErreurMercuriale, importerMercuriale, listerVersions } from '@backend/services/mercuriale.service';
 import { verifierRole } from '@backend/middlewares/auth.middleware';
 import { listerArticles } from '@backend/services/lignes.service';
 
 const TAILLE_MAX = 10 * 1024 * 1024; // 10 Mo
-const EXTENSIONS = ['xlsx', 'csv'];
+const EXTENSIONS = ['xlsx', 'csv', 'pdf'];
 
 export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
   await app.register(multipart, { limits: { fileSize: TAILLE_MAX, files: 1, fields: 10 } });
@@ -27,6 +27,33 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
     const annee = Number(req.query.annee);
     if (!epicentre || !Number.isInteger(annee)) return reply.code(400).send({ erreur: 'Paramètres epicentre et annee obligatoires.' });
     return consulterMercuriale(epicentre, annee, String(req.query.q ?? ''), String(req.query.categorie ?? ''));
+  });
+
+  // Partie 13.4 · Aperçu avant import : colonnes reconnues et premières lignes, aucun enregistrement
+  app.post('/api/mercuriale/apercu', { preHandler: verifierRole(['ADMIN']) }, async (req, reply) => {
+    if (!req.isMultipart()) return reply.code(400).send({ erreur: 'Requête multipart/form-data attendue.' });
+    let tampon: Buffer | null = null;
+    let nomFichier = '';
+    try {
+      for await (const partie of req.parts()) {
+        if (partie.type === 'file') {
+          nomFichier = partie.filename;
+          tampon = await partie.toBuffer();
+          if (partie.file.truncated) return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+        }
+      }
+    } catch (e) {
+      if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+      return reply.code(400).send({ erreur: 'Envoi du fichier interrompu ou invalide.' });
+    }
+    if (!tampon || !nomFichier) return reply.code(400).send({ erreur: 'Fichier manquant.' });
+    if (!EXTENSIONS.includes(nomFichier.toLowerCase().split('.').pop() ?? '')) return reply.code(400).send({ erreur: 'Format non accepté (.xlsx, .csv ou .pdf).' });
+    try {
+      return await apercuMercuriale(tampon, nomFichier);
+    } catch (e) {
+      if (e instanceof ErreurMercuriale) return reply.code(422).send({ erreur: e.message });
+      return reply.code(422).send({ erreur: 'Fichier illisible : vérifiez qu\'il s\'agit bien d\'un .xlsx, .csv ou .pdf valide.' });
+    }
   });
 
   // Partie 22 · La mercuriale est un référentiel commun : seul un ADMIN peut l'importer
@@ -64,7 +91,7 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
     const anneeVersion = Number(champs.anneeVersion);
     const problemes: string[] = [];
     if (!tampon || !nomFichier) problemes.push('fichier manquant');
-    else if (!EXTENSIONS.includes(nomFichier.toLowerCase().split('.').pop() ?? '')) problemes.push('format non accepté (.xlsx ou .csv)');
+    else if (!EXTENSIONS.includes(nomFichier.toLowerCase().split('.').pop() ?? '')) problemes.push('format non accepté (.xlsx, .csv ou .pdf)');
     if (!epicentre) problemes.push('epicentre manquant');
     if (!Number.isInteger(anneeVersion) || anneeVersion < 2000 || anneeVersion > 2100) problemes.push('anneeVersion invalide');
     if (problemes.length) return reply.code(400).send({ erreur: `Requête invalide : ${problemes.join(', ')}.` });

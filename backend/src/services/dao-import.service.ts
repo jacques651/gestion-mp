@@ -6,6 +6,7 @@ import path from 'node:path';
 import { convert } from '@opendataloader/pdf';
 import type { ResultatAnalyseDao } from '@domain/entities';
 import { nettoyerTexte } from '@domain/utils/texte';
+import { lireDocx } from '@backend/services/docx-reader';
 import { extraireMetadonnees, lignesDuTableau, trouverTableaux } from '@backend/services/dao-parser';
 
 export type CodeErreurDao = 'SCAN_DETECTE' | 'OCR_INDISPONIBLE' | 'OCR_ECHEC';
@@ -83,8 +84,16 @@ export async function extraireDaoNatif(filePath: string, options: OptionsDao = {
       }
     }
 
+    return analyserContenu(texteComplet, trouverTableaux(json.kids ?? json), parOcr);
+  } finally {
+    fs.rmSync(sortie, { recursive: true, force: true });
+  }
+}
+
+/** Partie 3.1 · Analyse commune aux PDF et aux documents Word : tableaux de quantités, métadonnées, lots. */
+export function analyserContenu(texteComplet: string, noeuds: ReturnType<typeof trouverTableaux>, parOcr = false): ResultatAnalyseDao {
     // Partie 3.1 du manuel (conformité) · Un tableau mal formé est ignoré : jamais d'erreur 500 à cause d'un tableau
-    const tableaux = trouverTableaux(json.kids ?? json)
+    const tableaux = noeuds
       .map((t) => {
         let lignes: ReturnType<typeof lignesDuTableau> = null;
         try { lignes = lignesDuTableau(t); } catch { lignes = null; }
@@ -106,7 +115,41 @@ export async function extraireDaoNatif(filePath: string, options: OptionsDao = {
     // Texte issu de l'OCR : des caractères peuvent être mal reconnus
     if (parOcr) avertissements.push('Texte obtenu par OCR (document scanné) : relisez chaque champ et chaque quantité.');
     // Absence de tableau : pas un avertissement bloquant, la page affiche un message dédié (tableaux = [])
+    // Partie 3.1 · Un DQE par lot, dans l'ordre du document : on rattache les derniers tableaux de quantités aux lots
+    const lots = metadonnees.lots ?? [];
+    if (lots.length) {
+      // Tableaux de DQE : ceux dont la majorité des lignes portent une unité (écarte les listes de matériel)
+      const dqe = tableaux.map((t, i) => ({ i, ok: t.lignes.filter((l) => l.unite).length >= t.lignes.length / 2 })).filter((t) => t.ok).map((t) => t.i);
+      if (dqe.length >= lots.length) lots.forEach((l, k) => { l.tableau = dqe[dqe.length - lots.length + k]; });
+    }
     return { texteComplet, tableaux, metadonnees, avertissements, ocr: parOcr };
+}
+
+/** Partie 3.1 · DAO au format Word (.docx) : lecture directe, sans Java ni OCR. */
+export async function extraireDaoDocx(tampon: Buffer): Promise<ResultatAnalyseDao> {
+  let lu;
+  try { lu = await lireDocx(tampon); } catch { throw new ErreurDao('Ce fichier Word ne peut pas être lu (endommagé ou protégé).', 422); }
+  return analyserContenu(nettoyerTexte(lu.texte), lu.tableaux as never);
+}
+
+/**
+ * Partie 13.4 · Tableaux bruts d'un PDF (mercuriale) : chaque ligne en liste de textes, tous tableaux à la suite.
+ * Mode natif, puis OCR si le PDF est un scan et que le module OCR est installé.
+ */
+export async function tableauxBrutsPdf(filePath: string): Promise<string[][]> {
+  const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'gmp-pdf-'));
+  try {
+    let { texte, json } = await convertir(filePath, sortie, false);
+    if (estScan(texte)) {
+      if (!(await ocrDisponible())) throw new ErreurDao(MESSAGE_OCR_ABSENT, 503, 'OCR_INDISPONIBLE');
+      fs.rmSync(sortie, { recursive: true, force: true });
+      fs.mkdirSync(sortie);
+      ({ texte, json } = await convertir(filePath, sortie, true));
+    }
+    const contenu = (n: { content?: unknown; kids?: unknown[] }): string =>
+      [typeof n.content === 'string' ? n.content : '', ...(Array.isArray(n.kids) ? n.kids.map((k) => contenu(k as never)) : [])].filter(Boolean).join(' ').trim();
+    return trouverTableaux(json.kids ?? json).flatMap((t) => (Array.isArray(t.rows) ? t.rows : [])
+      .map((r) => (Array.isArray(r?.cells) ? r.cells : []).map((c) => nettoyerTexte(contenu(c as never)))));
   } finally {
     fs.rmSync(sortie, { recursive: true, force: true });
   }

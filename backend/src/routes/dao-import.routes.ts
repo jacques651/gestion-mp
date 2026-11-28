@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { extraireDaoNatif, ErreurDao } from '@backend/services/dao-import.service';
+import { extraireDaoNatif, extraireDaoDocx, ErreurDao } from '@backend/services/dao-import.service';
 
 const TAILLE_MAX = 20 * 1024 * 1024; // 20 Mo : un DAO complet peut compter plusieurs dizaines de pages
 
@@ -27,8 +27,15 @@ export async function daoImportRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ erreur: 'Envoi du fichier interrompu ou invalide.' });
     }
     if (!tampon?.length) return reply.code(400).send({ erreur: 'Aucun fichier reçu.' });
+    // Partie 3.1 · Document Word (.docx, signature ZIP « PK ») : lecture directe
+    if (tampon.subarray(0, 2).toString() === 'PK') {
+      try { return await extraireDaoDocx(tampon); } catch (e) {
+        if (e instanceof ErreurDao) return reply.code(e.statusCode).send({ erreur: e.message, code: e.code });
+        throw e;
+      }
+    }
     // Vérification de la signature PDF (pas seulement de l'extension)
-    if (tampon.subarray(0, 5).toString() !== '%PDF-') return reply.code(422).send({ erreur: "Le fichier n'est pas un PDF." });
+    if (tampon.subarray(0, 5).toString() !== '%PDF-') return reply.code(422).send({ erreur: "Le fichier n'est ni un PDF ni un document Word (.docx)." });
 
     // Fichier temporaire au nom généré par le serveur, supprimé après l'analyse
     const temporaire = path.join(os.tmpdir(), `gmp-dao-${crypto.randomUUID()}.pdf`);

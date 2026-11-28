@@ -150,5 +150,14 @@ export async function initDB(): Promise<void> {
       mercuriale_article_id INTEGER REFERENCES mercuriale_prix(id),
       alerte_mercuriale VARCHAR(20) DEFAULT 'CONFORME'
     );
+    -- Partie 6 : prix libres, enveloppe prévisionnelle, lot, financement, coefficients OAB, unité et quantités à 3 décimales
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS utiliser_mercuriale BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS montant_previsionnel_ht NUMERIC(15,2);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS lot VARCHAR(255);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS source_financement VARCHAR(255);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS coef_oab_bas NUMERIC(4,3) NOT NULL DEFAULT 0.85;
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS coef_oab_haut NUMERIC(4,3) NOT NULL DEFAULT 1.15;
+    ALTER TABLE lignes_offre_financiere ADD COLUMN IF NOT EXISTS unite_dao VARCHAR(30);
+    ALTER TABLE lignes_offre_financiere ALTER COLUMN quantite TYPE NUMERIC(14,3);
   `);
 }

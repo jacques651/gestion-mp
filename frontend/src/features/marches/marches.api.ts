@@ -93,3 +93,8 @@ export const appliquerRabaisMarche = (marcheId: number, rabaisPct: number) =>
 
 /** Partie 5 · Lettres de soumission générées par l'entreprise (journal). */
 export const listerLettresGenerees = () => fetch('/api/lettres-generees').then((r) => lire<LettreGeneree[]>(r));
+
+// Partie 6 · Paramètres de prix du marché (mercuriale ou prix libres, enveloppe prévisionnelle, coefficients OAB)
+export const majParametresMarche = (marcheId: number, d: import('@domain/entities').ParametresMarcheData) =>
+  fetch(`/api/marches/${marcheId}/parametres`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+    .then((r) => lire<MarcheVue>(r));

@@ -7,6 +7,7 @@ import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { nettoyerTexte } from '@domain/utils/texte';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
+import { ParametresLot } from '@frontend/features/offres/ParametresLot';
 import { analyserDao } from '@frontend/features/offres/dao.api';
 import { ErreurApi } from '@frontend/lib/http';
 import { ajouterLigne, creerMarche, getArticlesMercuriale } from '@frontend/features/marches/marches.api';
@@ -45,7 +46,7 @@ function useProgression(etape: Etape | null, pages: number | null): number {
   return p;
 }
 
-type Ligne = { designation: string; unite: string; quantite: string; prix: string; articleId: string };
+type Ligne = { numero?: string; designation: string; unite: string; quantite: string; prix: string; articleId: string };
 
 /** Article de la mercuriale le plus proche (mots communs avec la désignation), ou '' si aucun. */
 function rapprocher(designation: string, articles: ArticleMercuriale[]): string {
@@ -85,7 +86,10 @@ export function ImportDaoPage() {
   const progression = useProgression(etape, pages);
   const [resultat, setResultat] = useState<ResultatAnalyseDao | null>(null);
 
-  const [f, setF] = useState({ numeroDao: '', objetMarche: '', autoriteContractante: '', nomPrm: '', dateLimite: '', heure: '09:00', epicentre: EPICENTRES[0] as string, caution: '' });
+  const [f, setF] = useState({ numeroDao: '', objetMarche: '', autoriteContractante: '', nomPrm: '', dateLimite: '', heure: '09:00', epicentre: EPICENTRES[0] as string, caution: '',
+    // Partie 6 · Lot retenu, enveloppe prévisionnelle, financement et choix des prix (mercuriale ou libres)
+    lot: '', previsionnel: '', source: '', utiliserMercuriale: true });
+  const [lotChoisi, setLotChoisi] = useState<number | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [articles, setArticles] = useState<ArticleMercuriale[]>([]);
   const [creation, setCreation] = useState<string | null>(null);
@@ -107,15 +111,17 @@ export function ImportDaoPage() {
     setErreurAnalyse(null);
     setErreur(null);
     setMarcheCree(null);
-    if (!/\.pdf$/i.test(fichier.name) && fichier.type !== 'application/pdf') {
-      setErreurAnalyse(new Error('Choisissez un fichier PDF.'));
+    // Partie 3.1 · PDF ou document Word (.docx)
+    const estDocx = /\.docx$/i.test(fichier.name);
+    if (!estDocx && !/\.pdf$/i.test(fichier.name) && fichier.type !== 'application/pdf') {
+      setErreurAnalyse(new Error('Choisissez un fichier PDF ou Word (.docx).'));
       return;
     }
     setAnalyse('encours');
     setPages(null);
     setDebutOcr(null);
     // Lecture locale du nombre de pages (aucun envoi), utilisée seulement si l'OCR est nécessaire
-    void fichier.arrayBuffer().then((b) => setPages(compterPagesPdf(new Uint8Array(b)))).catch(() => setPages(null));
+    if (!estDocx) void fichier.arrayBuffer().then((b) => setPages(compterPagesPdf(new Uint8Array(b)))).catch(() => setPages(null));
     try {
       // 1. Mode natif (par défaut, rapide). 2. Si le serveur signale un scan : relance avec OCR.
       setEtape('natif');
@@ -139,10 +145,14 @@ export function ImportDaoPage() {
         autoriteContractante: nettoyerTexte(m.autorite ?? ''), nomPrm: nettoyerTexte(m.nomPrm ?? ''),
         dateLimite: nettoyerTexte(m.dateLimite ?? ''), heure: nettoyerTexte(m.heureLimite ?? '09:00'), caution: m.caution !== undefined ? String(m.caution) : '',
       }));
-      setLignes(r.tableaux.flatMap((t) => t.lignes).map((l) => ({
-        designation: nettoyerTexte(l.designation), unite: nettoyerTexte(l.unite), quantite: String(l.quantite), prix: '',
-        articleId: rapprocher(nettoyerTexte(l.designation), articles),
-      })));
+      // Partie 3.1 · Plusieurs lots : le 1er est proposé, avec son enveloppe, sa caution et son DQE
+      const lots = m.lots ?? [];
+      if (lots.length) choisirLot(r, lots[0].numero);
+      else {
+        setLotChoisi(null);
+        setF((x) => ({ ...x, source: nettoyerTexte(m.sourceFinancement ?? '') }));
+        setLignes(versLignes(r.tableaux.flatMap((t) => t.lignes)));
+      }
       setAnalyse('faite');
     } catch (e) {
       setErreurAnalyse(e);
@@ -150,6 +160,28 @@ export function ImportDaoPage() {
     } finally {
       setEtape(null);
     }
+  }
+
+  const versLignes = (ls: ResultatAnalyseDao['tableaux'][number]['lignes']): Ligne[] => ls.map((l) => ({
+    numero: l.numero ? nettoyerTexte(l.numero) : undefined,
+    designation: nettoyerTexte(l.designation), unite: nettoyerTexte(l.unite), quantite: String(l.quantite), prix: '',
+    articleId: rapprocher(nettoyerTexte(l.designation), articles),
+  }));
+
+  /** Partie 3.1 · Lot retenu : intitulé, enveloppe prévisionnelle HT, caution, financement et lignes de son DQE. */
+  function choisirLot(r: ResultatAnalyseDao, numero: number) {
+    const lot = r.metadonnees.lots?.find((l) => l.numero === numero);
+    if (!lot) return;
+    setLotChoisi(numero);
+    setF((x) => ({
+      ...x,
+      lot: `Lot ${lot.numero}${lot.intitule ? ` : ${nettoyerTexte(lot.intitule)}` : ''}`,
+      previsionnel: lot.montantHT ? String(lot.montantHT) : '',
+      caution: lot.caution !== undefined ? String(lot.caution) : x.caution,
+      source: nettoyerTexte(lot.source ?? r.metadonnees.sourceFinancement ?? ''),
+    }));
+    const t = lot.tableau !== undefined ? r.tableaux[lot.tableau] : undefined;
+    setLignes(versLignes(t ? t.lignes : r.tableaux.flatMap((x) => x.lignes)));
   }
 
   const deposer = (e: DragEvent) => { e.preventDefault(); setSurvol(false); void analyser(e.dataTransfer.files[0]); };
@@ -173,6 +205,8 @@ export function ImportDaoPage() {
         const m = await creerMarche({
           numeroDao: f.numeroDao.trim(), objetMarche: f.objetMarche.trim(), autoriteContractante: f.autoriteContractante.trim(), nomPrm: f.nomPrm.trim(),
           epicentreExecution: f.epicentre, dateLimiteDepot: `${f.dateLimite}T${f.heure || '09:00'}`, montantCautionExige: nombre(f.caution),
+          utiliserMercuriale: f.utiliserMercuriale, lot: f.lot.trim() || undefined, sourceFinancement: f.source.trim() || undefined,
+          ...(nombre(f.previsionnel) > 0 ? { montantPrevisionnelHT: nombre(f.previsionnel) } : {}),
         });
         id = m.id;
         setMarcheCree(m.id);
@@ -181,8 +215,9 @@ export function ImportDaoPage() {
         setCreation(`Enregistrement des lignes (${i + 1}/${lignes.length})…`);
         try {
           await ajouterLigne(id, {
-            ...(l.articleId ? { mercurialeArticleId: Number(l.articleId) } : { designation: l.designation.trim() }),
+            ...(l.articleId && f.utiliserMercuriale ? { mercurialeArticleId: Number(l.articleId) } : { designation: l.designation.trim() }),
             quantite: nombre(l.quantite), prixUnitaireHT: nombre(l.prix),
+            ...(l.numero ? { numItem: l.numero } : {}), ...(l.unite ? { unite: l.unite } : {}),
           });
         } catch (err) {
           // Le marché existe déjà : on l'indique, les lignes restantes se complètent sur sa page
@@ -212,7 +247,7 @@ export function ImportDaoPage() {
         role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && entree.current?.click()}
         className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
           survol ? 'border-tk-accent bg-[color-mix(in_srgb,var(--tk-accent)_10%,transparent)]' : 'border-tk-border bg-tk-card hover:border-tk-accent'}`}>
-        <input ref={entree} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { void analyser(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={entree} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={(e) => { void analyser(e.target.files?.[0]); e.target.value = ''; }} />
         {analyse === 'encours' ? (
           <>
             <Loader2 className="h-8 w-8 animate-spin text-tk-accent" />
@@ -230,8 +265,8 @@ export function ImportDaoPage() {
         ) : (
           <><FileUp className="h-8 w-8 text-tk-accent" />
             <p className="font-semibold">{analyse === 'faite' ? `« ${nomFichier} » analysé · déposer un autre DAO` : 'Glissez le DAO ici'}</p>
-            <span className="rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white">Choisir un fichier PDF</span>
-            <p className="text-xs text-tk-muted">DAO natif : environ 2 secondes. DAO scanné : lu par OCR (module installé avec GESTION_MP.bat, option 3).</p></>
+            <span className="rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white">Choisir un fichier PDF ou Word</span>
+            <p className="text-xs text-tk-muted">DAO Word (.docx) ou PDF natif : quelques secondes. DAO scanné : lu par OCR (module installé avec GESTION_MP.bat, option 3).</p></>
         )}
       </div>
 
@@ -271,6 +306,11 @@ export function ImportDaoPage() {
             <label className="text-sm text-tk-muted md:col-span-2">Personne Responsable des Marchés (facultatif)<input className={`${champ} mt-1`} maxLength={255} value={f.nomPrm} onChange={maj('nomPrm')} /></label>
           </fieldset>
 
+          {/* Partie 6 · Lot, enveloppe prévisionnelle, financement et choix des prix */}
+          <ParametresLot lots={resultat.metadonnees.lots ?? []} lotChoisi={lotChoisi} onLot={(n) => choisirLot(resultat, n)}
+            previsionnel={f.previsionnel} source={f.source} utiliserMercuriale={f.utiliserMercuriale}
+            onChange={(c) => setF((x) => ({ ...x, ...c }))} />
+
           {/* Lignes du DQE, éditables */}
           <section className="w-full overflow-x-auto rounded-xl border border-tk-border bg-tk-card">
             <div className="flex items-center justify-between p-4">
@@ -285,13 +325,13 @@ export function ImportDaoPage() {
                 {lignes.length === 0 && <tr><td colSpan={7} className="p-4 text-tk-muted">Aucune ligne : ajoutez-les ci-dessous ou plus tard sur la page du marché.</td></tr>}
                 {lignes.map((l, i) => (
                   <tr key={i} className="border-b border-tk-border last:border-0">
-                    <td className="p-2 text-tk-muted">{i + 1}</td>
+                    <td className="p-2 text-tk-muted">{l.numero ?? i + 1}</td>
                     <td className="min-w-56 p-2"><input className={cellule} value={l.designation} onChange={(e) => majLigne(i, 'designation', e.target.value)} /></td>
                     <td className="w-24 p-2"><input className={cellule} value={l.unite} onChange={(e) => majLigne(i, 'unite', e.target.value)} /></td>
                     <td className="w-24 p-2"><input inputMode="decimal" className={cellule} value={l.quantite} onChange={(e) => majLigne(i, 'quantite', e.target.value)} /></td>
                     <td className="min-w-56 p-2">
-                      <select className={cellule} value={l.articleId} onChange={(e) => majLigne(i, 'articleId', e.target.value)}>
-                        <option value="">Hors mercuriale (désignation du DAO)</option>
+                      <select disabled={!f.utiliserMercuriale} className={cellule} value={f.utiliserMercuriale ? l.articleId : ''} onChange={(e) => majLigne(i, 'articleId', e.target.value)}>
+                        <option value="">{f.utiliserMercuriale ? 'Hors mercuriale (désignation du DAO)' : 'Prix libre'}</option>
                         {articles.map((a) => <option key={a.id} value={a.id}>{nettoyerTexte(a.codeArticle)} · {nettoyerTexte(a.designation)}</option>)}
                       </select>
                     </td>
