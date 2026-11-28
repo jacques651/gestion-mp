@@ -1,5 +1,10 @@
 // Partie 8 · Liste des marchés et vérification automatique du dossier SECOP
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { filtrerSoumissions, type FiltresSoumissions as Filtres } from '@domain/rules/filtres-soumissions.rules';
+import { FiltresSoumissions } from '@frontend/features/marches/FiltresSoumissions';
+import { PastilleCompletude } from '@frontend/features/dossier/PastilleCompletude';
+import { getCompletudes } from '@frontend/features/dossier/checklist.api';
+import type { CompletudeMarche } from '@domain/rules/dossier.rules';
 import { Link, useNavigate } from 'react-router-dom';
 import { Briefcase, Plus, Loader2, ClipboardCheck } from 'lucide-react';
 import { LIBELLES_PIECE, type EntrepriseResume, type MarcheVue } from '@domain/entities';
@@ -41,6 +46,15 @@ export function MarchesPage() {
   const [verifs, setVerifs] = useState<Record<number, EtatVerif>>({});
   const navigate = useNavigate();
   const [erreurChargement, setErreurChargement] = useState<unknown>(null);
+  // Partie 5 (refonte) · Filtres : statut, type, échéance, autorité
+  const [filtres, setFiltres] = useState<Filtres>({});
+  // Étape 1 · Complétude des dossiers (pastille et filtre « Incomplets »)
+  const [completudes, setCompletudes] = useState<Record<number, CompletudeMarche>>({});
+  const [incompletsSeuls, setIncompletsSeuls] = useState(false);
+  useEffect(() => { getCompletudes().then((l) => setCompletudes(Object.fromEntries(l.map((c) => [c.marcheId, c])))).catch(() => setCompletudes({})); }, [marches]);
+  const visibles = useMemo(() => (marches ? filtrerSoumissions(marches, filtres).filter((m) => !incompletsSeuls || completudes[m.id]?.complet === false) : null), [marches, filtres, incompletsSeuls, completudes]);
+  const statuts = useMemo(() => [...new Set((marches ?? []).map((m) => m.statutSoumission ?? 'BROUILLON'))].sort(), [marches]);
+  const autorites = useMemo(() => [...new Set((marches ?? []).map((m) => nettoyerTexte(m.autoriteContractante).replace(/\s+/g, ' ').trim()))].sort(), [marches]);
 
   // Partie 25.1 · Chargement : en cas d'erreur (licence, réseau…) on sort de l'état « Chargement… »
   const charger = useCallback(async () => {
@@ -87,6 +101,11 @@ export function MarchesPage() {
         )}
       </div>
 
+      {marches && marches.length > 0 && (
+        <FiltresSoumissions valeur={filtres} onChange={setFiltres} statuts={statuts} autorites={autorites} nombre={visibles?.length ?? 0} total={marches.length}
+          incompletsSeuls={incompletsSeuls} onIncompletsSeuls={setIncompletsSeuls} />
+      )}
+
       {/* Partie 8 · Tableau compact : largeurs fixes, textes longs sur 2 lignes au plus (texte complet au survol) */}
       <div className="overflow-x-auto rounded-xl border border-tk-border bg-tk-card">
         <table className="w-full min-w-[56rem] table-fixed text-left text-sm">
@@ -105,7 +124,8 @@ export function MarchesPage() {
             {marches === null && <tr><td colSpan={7} className="p-4 text-tk-muted">Chargement…</td></tr>}
             {erreurChargement != null && <tr><td colSpan={7} className="p-4 text-red-600 dark:text-red-300">Erreur de chargement</td></tr>}
             {marches?.length === 0 && erreurChargement == null && <tr><td colSpan={7} className="p-4 text-tk-muted">Aucun marché enregistré.</td></tr>}
-            {marches?.map((m) => {
+            {marches && marches.length > 0 && visibles?.length === 0 && <tr><td colSpan={7} className="p-4 text-tk-muted">Aucun marché ne correspond aux filtres.</td></tr>}
+            {visibles?.map((m) => {
               // Partie 3.1 · Nettoyage à l'affichage (données anciennes non migrées)
               const autorite = nettoyerTexte(m.autoriteContractante).replace(/\s*\n\s*/g, ' ');
               const objet = nettoyerTexte(m.objetMarche).replace(/\s*\n\s*/g, ' ');
@@ -120,6 +140,7 @@ export function MarchesPage() {
                   <td className="px-3 py-2 text-xs">{dateHeure(m.dateLimiteDepot)}</td>
                   <td className="px-3 py-2 text-xs">{formaterMontant(m.montantCautionExige)} FCFA</td>
                   <td className="space-y-1 px-3 py-2">
+                    {completudes[m.id] && <PastilleCompletude c={completudes[m.id]} />}
                     <div><BadgeDossier etat={verifs[m.id]} /></div>
                     <button type="button" onClick={() => verifier(m.id)} title="Vérifier le dossier administratif à la date limite"
                       className="inline-flex items-center gap-1 rounded-md border border-tk-border px-2 py-1 text-xs hover:bg-tk-panel hover:text-tk-accent">

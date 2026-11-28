@@ -10,6 +10,7 @@ const colonnes = {
   regimeImposition: entreprises.regimeImposition, statutJeunePme: entreprises.statutJeunePme,
   adresse: entreprises.adresse, telephone: entreprises.telephone, email: entreprises.email,
   banqueCaution: entreprises.banqueCaution, qualiteSignataire: entreprises.qualiteSignataire,
+  enteteTexte: entreprises.enteteTexte,
 };
 
 export async function getEntreprise(id: number): Promise<EntrepriseDetail | null> {
@@ -26,7 +27,7 @@ export class ErreurIfuDejaUtilise extends Error {
 }
 
 const LIMITES: Record<string, number> = {
-  raisonSociale: 255, ifu: 50, rccm: 50, adresse: 255, telephone: 50, email: 100, banqueCaution: 100, qualiteSignataire: 100,
+  raisonSociale: 255, ifu: 50, rccm: 50, adresse: 255, telephone: 50, email: 100, banqueCaution: 100, qualiteSignataire: 100, enteteTexte: 400,
 };
 
 export function validerMiseAJour(d: MiseAJourEntreprise): string[] {
@@ -48,7 +49,7 @@ export async function majEntreprise(id: number, d: MiseAJourEntreprise): Promise
     raisonSociale: typeof d.raisonSociale === 'string' ? d.raisonSociale.trim() : undefined,
     ifu: typeof d.ifu === 'string' ? d.ifu.trim().toUpperCase() : undefined,
     rccm: texte(d.rccm), adresse: texte(d.adresse), telephone: texte(d.telephone), email: texte(d.email),
-    banqueCaution: texte(d.banqueCaution), qualiteSignataire: texte(d.qualiteSignataire),
+    banqueCaution: texte(d.banqueCaution), qualiteSignataire: texte(d.qualiteSignataire), enteteTexte: texte(d.enteteTexte),
     regimeImposition: d.regimeImposition, statutJeunePme: typeof d.statutJeunePme === 'boolean' ? d.statutJeunePme : undefined,
   };
   // Seules les clés réellement fournies sont modifiées

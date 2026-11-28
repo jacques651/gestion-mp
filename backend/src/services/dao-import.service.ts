@@ -58,7 +58,26 @@ async function convertir(filePath: string, sortie: string, ocr: boolean): Promis
   };
 }
 
-export type OptionsDao = { /** Autorise la bascule vers l'OCR si le PDF est un scan (sinon erreur SCAN_DETECTE). */ ocr?: boolean };
+export type OptionsDao = {
+  /** Autorise la bascule vers l'OCR si le PDF est un scan (sinon erreur SCAN_DETECTE). */ ocr?: boolean;
+  /** Priorité 3 · Lit aussi par OCR le texte des images d'un DAO natif. */ ocrImages?: boolean;
+};
+
+/** Priorité 3 · Nombre d'images dans le JSON OpenDataLoader (nœuds de type « image » ou « picture »). */
+export function compterImages(n: unknown): number {
+  if (Array.isArray(n)) return n.reduce((s: number, x) => s + compterImages(x), 0);
+  if (!n || typeof n !== 'object') return 0;
+  const o = n as { type?: unknown; kids?: unknown; rows?: unknown; cells?: unknown };
+  return (typeof o.type === 'string' && /^(image|picture|figure)$/i.test(o.type) ? 1 : 0) + compterImages(o.kids) + compterImages(o.rows) + compterImages(o.cells);
+}
+
+/** Priorité 3 · Ajoute au texte natif les lignes de l'OCR qu'il ne contient pas encore (texte des images). */
+export function fusionnerTextes(natif: string, ocr: string): string {
+  const norm = (l: string) => l.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '');
+  const connues = new Set(natif.split(/\r?\n/).map(norm).filter(Boolean));
+  const nouvelles = ocr.split(/\r?\n/).filter((l) => { const k = norm(l); return k.length > 3 && !connues.has(k) && (connues.add(k), true); });
+  return nouvelles.length ? `${natif}\n\n${nouvelles.join('\n')}` : natif;
+}
 
 /**
  * Analyse un DAO : texte, tableaux de quantités (DQE) et métadonnées principales.
@@ -84,7 +103,25 @@ export async function extraireDaoNatif(filePath: string, options: OptionsDao = {
       }
     }
 
-    return analyserContenu(texteComplet, trouverTableaux(json.kids ?? json), parOcr);
+    // Priorité 3 · DAO natif contenant des images (tableaux ou pages collés en image) : seconde lecture par OCR,
+    // dont le texte et les tableaux nouveaux complètent la lecture native. Sans module OCR : simple avertissement.
+    let noeuds = trouverTableaux(json.kids ?? json);
+    let avertissementImages: string | null = null;
+    if (!parOcr && options.ocrImages && compterImages(json) > 0) {
+      if (await ocrDisponible()) {
+        const sortieOcr = fs.mkdtempSync(path.join(os.tmpdir(), 'gmp-dao-img-'));
+        try {
+          const lu = await convertir(filePath, sortieOcr, true);
+          texteComplet = fusionnerTextes(texteComplet, lu.texte);
+          noeuds = [...noeuds, ...trouverTableaux(lu.json.kids ?? lu.json)];
+          parOcr = true;
+        } catch { avertissementImages = 'Les images du DAO n’ont pas pu être lues par l’OCR : vérifiez les tableaux en image.'; }
+        finally { fs.rmSync(sortieOcr, { recursive: true, force: true }); }
+      } else avertissementImages = `Ce DAO contient ${compterImages(json)} image(s) non lue(s) : installez le module OCR (option 3) pour les lire.`;
+    }
+    const r = analyserContenu(texteComplet, noeuds, parOcr);
+    if (avertissementImages) r.avertissements.push(avertissementImages);
+    return r;
   } finally {
     fs.rmSync(sortie, { recursive: true, force: true });
   }

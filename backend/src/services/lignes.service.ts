@@ -61,7 +61,7 @@ export async function listerLignes(marcheId: number): Promise<LigneOffreVue[]> {
     id: lignesOffreFinanciere.id, numItem: lignesOffreFinanciere.numItem, designation: lignesOffreFinanciere.designationDao,
     quantite: lignesOffreFinanciere.quantite, prix: lignesOffreFinanciere.prixUnitaireProposeHt,
     alerte: lignesOffreFinanciere.alerteMercuriale, codeArticle: mercurialePrix.codeArticle, unite: mercurialePrix.unite,
-    uniteDao: lignesOffreFinanciere.uniteDao,
+    uniteDao: lignesOffreFinanciere.uniteDao, chapitre: lignesOffreFinanciere.chapitre, sousChapitre: lignesOffreFinanciere.sousChapitre,
   }).from(lignesOffreFinanciere)
     .leftJoin(mercurialePrix, eq(lignesOffreFinanciere.mercurialeArticleId, mercurialePrix.id))
     .where(eq(lignesOffreFinanciere.marcheId, marcheId))
@@ -73,6 +73,7 @@ export async function listerLignes(marcheId: number): Promise<LigneOffreVue[]> {
       id: l.id, numItem: l.numItem, designation: l.designation, codeArticle: l.codeArticle, unite: l.unite ?? l.uniteDao,
       quantite, prixUnitaireHT, totalHT: Math.round(quantite * prixUnitaireHT * 100) / 100,
       alerteMercuriale: (l.alerte ?? 'CONFORME') as LigneOffreVue['alerteMercuriale'],
+      chapitre: l.chapitre, sousChapitre: l.sousChapitre,
     };
   });
 }
@@ -97,11 +98,51 @@ export async function ajouterLigne(marcheId: number, epicentre: string, d: Nouve
     designationDao: article?.designation ?? d.designation?.trim() ?? d.codeArticle?.trim() ?? 'Article',
     quantite: String(d.quantite),
     uniteDao: d.unite?.trim().slice(0, 30) || null,
+    // Étape 2 · Chapitre et sous-chapitre du DQE
+    chapitre: d.chapitre?.trim().slice(0, 255) || null,
+    sousChapitre: d.sousChapitre?.trim().slice(0, 255) || null,
     prixUnitaireProposeHt: String(d.prixUnitaireHT),
     mercurialeArticleId: article?.id ?? null,
     alerteMercuriale: statut,
   }).returning({ id: lignesOffreFinanciere.id });
   return (await listerLignes(marcheId)).find((l) => l.id === cree.id)!;
+}
+
+/**
+ * Partie 7 · Modification d'une ligne du DQE (désignation, unité, quantité, prix, numéro) :
+ * le statut mercuriale est recalculé, sauf en prix libres. Null si la ligne n'est pas dans ce marché.
+ */
+export async function modifierLigne(marcheId: number, ligneId: number, d: Partial<NouvelleLigneData>, utiliserMercuriale = true): Promise<LigneOffreVue | null> {
+  const [l] = await db.select().from(lignesOffreFinanciere)
+    .where(and(eq(lignesOffreFinanciere.id, ligneId), eq(lignesOffreFinanciere.marcheId, marcheId)));
+  if (!l) return null;
+  const prix = typeof d.prixUnitaireHT === 'number' ? d.prixUnitaireHT : Number(l.prixUnitaireProposeHt);
+  let alerte = l.alerteMercuriale ?? 'CONFORME';
+  if (!utiliserMercuriale) alerte = 'CONFORME';
+  else if (l.mercurialeArticleId) {
+    const [a] = await db.select().from(mercurialePrix).where(eq(mercurialePrix.id, l.mercurialeArticleId));
+    alerte = verifierPrixMercuriale(prix, a ? versArticle(a) : undefined).statut;
+  } else alerte = verifierPrixMercuriale(prix, undefined).statut;
+  await db.update(lignesOffreFinanciere).set({
+    ...(d.designation?.trim() ? { designationDao: d.designation.trim() } : {}),
+    ...(d.numItem?.trim() ? { numItem: d.numItem.trim().slice(0, 10) } : {}),
+    ...(d.unite !== undefined ? { uniteDao: d.unite.trim().slice(0, 30) || null } : {}),
+    ...(d.chapitre !== undefined ? { chapitre: d.chapitre.trim().slice(0, 255) || null } : {}),
+    ...(d.sousChapitre !== undefined ? { sousChapitre: d.sousChapitre.trim().slice(0, 255) || null } : {}),
+    ...(typeof d.quantite === 'number' ? { quantite: String(d.quantite) } : {}),
+    prixUnitaireProposeHt: String(prix),
+    alerteMercuriale: alerte,
+  }).where(eq(lignesOffreFinanciere.id, ligneId));
+  return (await listerLignes(marcheId)).find((x) => x.id === ligneId) ?? null;
+}
+
+/** Partie 7 · Contrôle d'une modification partielle (seuls les champs fournis sont vérifiés). */
+export function validerModificationLigne(d: Partial<NouvelleLigneData>): string[] {
+  const p: string[] = [];
+  if (d.quantite !== undefined && !(typeof d.quantite === 'number' && d.quantite > 0)) p.push('quantité positive');
+  if (d.prixUnitaireHT !== undefined && !(typeof d.prixUnitaireHT === 'number' && d.prixUnitaireHT > 0)) p.push('prix unitaire positif');
+  if (d.designation !== undefined && (typeof d.designation !== 'string' || !d.designation.trim())) p.push('désignation non vide');
+  return p;
 }
 
 export async function supprimerLigne(marcheId: number, ligneId: number): Promise<boolean> {

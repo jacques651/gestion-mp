@@ -14,9 +14,21 @@ export interface DonneesExpert {
   diplomes: DiplomeExpert[];
   experiences: ExperienceExpert[];
   referencesTexte: string;
+  /** Partie 9 · Section « Diplôme » (copie) en fin de CV. */
+  inclureDiplome?: boolean;
+  /** Partie 9 · L'utilisateur a vérifié les années signalées et ignore l'avertissement. */
+  ignorerAlertes?: boolean;
 }
 
-export interface Expert extends DonneesExpert { id: number; entrepriseId: number }
+export interface Expert extends DonneesExpert {
+  id: number;
+  entrepriseId: number;
+  /** Partie 9 · Fichiers joints : CV d'origine (PDF) et diplôme (PDF ou image). */
+  aUnCv?: boolean;
+  aUnDiplome?: boolean;
+  /** Partie 9 · Avertissements sur les années de diplôme (vide si cohérent). */
+  alertes?: string[];
+}
 
 export const LIMITES_EXPERT = { nomComplet: 150, postePropose: 150, nationalite: 60, telephone: 50, email: 100, langues: 200, referencesTexte: 4000 } as const;
 

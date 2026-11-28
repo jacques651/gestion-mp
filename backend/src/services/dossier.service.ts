@@ -4,7 +4,7 @@ import { ZipArchive } from '@archiver/archiver';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { marches } from '@backend/db/schema';
-import { LIBELLES_PIECE, TYPES_PIECE, type GroupementVue, type EntrepriseDetail, type LigneOffreVue, type MarcheVue, type PieceSecopVue } from '@domain/entities';
+import { LIBELLES_JUSTIFICATIF, LIBELLES_PIECE, TYPES_PIECE, type MarcheSimilaire, type GroupementVue, type EntrepriseDetail, type LigneOffreVue, type MarcheVue, type PieceSecopVue } from '@domain/entities';
 import { verifierDossier } from '@domain/rules/secop.rules';
 import { formaterMontant, nombreEnLettres } from '@domain/utils/nombreEnLettres';
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
@@ -15,7 +15,13 @@ import { listerLignes } from '@backend/services/lignes.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { genererLettreSoumission, type OptionsLettre } from '@backend/services/pdf.service';
 import { genererPageDeGarde } from '@backend/services/page-garde.service';
-import { genererCvPdf, listerExperts } from '@backend/services/experts.service';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fichierExpert, genererCvPdf, listerExperts, optionsCvExpert } from '@backend/services/experts.service';
+import { cheminFichier } from '@backend/services/fichiers.service';
+import { checklistMarche, piecesJointesMarche } from '@backend/services/checklist.service';
+import { genererBpuPdf, genererDqePdf } from '@backend/services/offre-financiere.service';
+import { listerSimilaires, tableauMaterielMarche } from '@backend/services/references.service';
 import { genererAccordGroupement, getGroupementDuMarche } from '@backend/services/groupement.service';
 
 export type ResultatDossier =
@@ -23,6 +29,8 @@ export type ResultatDossier =
   | { ok: false; statut: 400 | 404; erreur: string };
 
 const fcfa = (n: number) => `${formaterMontant(n)} F CFA`;
+/** Partie 7 · « 12 500 » → « Douze mille cinq cents francs CFA » (centimes arrondis au franc). */
+export const prixEnLettres = (n: number) => { const t = nombreEnLettres(Math.round(n)); return `${t.charAt(0).toUpperCase()}${t.slice(1).toLowerCase()} francs CFA`; };
 const ou = (v: string | null | undefined) => (v && v.trim() ? v.trim() : '·');
 const SEP = '='.repeat(72);
 
@@ -89,8 +97,11 @@ function textePlaceholder(titre: string, consignes: string[]): string {
 }
 
 /** Enveloppe B · marchés similaires déjà suivis par l'entreprise dans l'application. */
-function texteReferences(m: MarcheVue, autres: { numeroDao: string; objetMarche: string; autoriteContractante: string; dateLimiteDepot: Date }[]): string {
+function texteReferences(m: MarcheVue, autres: { numeroDao: string; objetMarche: string; autoriteContractante: string; dateLimiteDepot: Date }[], similaires: MarcheSimilaire[] = []): string {
   return [
+    // Partie 8 · Marchés similaires exécutés (page « Marchés similaires »)
+    ...(similaires.length ? ['MARCHÉS SIMILAIRES EXÉCUTÉS (détail dans marches_similaires.csv)', SEP,
+      ...similaires.map((x, i) => `${i + 1}. ${x.reference} · ${x.objet} · ${fcfa(x.montant)} · ${x.annee} · ${x.client}`), ''] : []),
     'RÉFÉRENCES · MARCHÉS SIMILAIRES',
     SEP,
     `Marché visé : ${m.numeroDao} · ${m.objetMarche}`,
@@ -175,8 +186,9 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
   }).from(marches).where(and(eq(marches.entrepriseId, entrepriseId), ne(marches.id, marcheId))).orderBy(desc(marches.dateLimiteDepot)).limit(20);
 
   // Enveloppe C · BPU (prix unitaires) et DQE (quantités × prix, totaux)
-  const bpu = versCsv(['N°', 'Code article', 'Désignation', 'Unité', 'Prix unitaire HT (F CFA)', 'Alerte mercuriale'],
-    lignes.map((l) => [l.numItem, l.codeArticle ?? '', l.designation, l.unite ?? '', l.prixUnitaireHT, l.alerteMercuriale]));
+  // Partie 7 · BPU : prix unitaire en chiffres et en lettres (comme le modèle du DAO)
+  const bpu = versCsv(['N°', 'Code article', 'Désignation', 'Unité', 'Prix unitaire HT en lettres', 'Prix unitaire HT en chiffres (F CFA)', 'Alerte mercuriale'],
+    lignes.map((l) => [l.numItem, l.codeArticle ?? '', l.designation, l.unite ?? '', prixEnLettres(l.prixUnitaireHT), l.prixUnitaireHT, m.utiliserMercuriale ? l.alerteMercuriale : 'PRIX LIBRE']));
   const dqe = versCsv(['N°', 'Désignation', 'Unité', 'Quantité', 'Prix unitaire HT (F CFA)', 'Montant HT (F CFA)'], [
     ...lignes.map((l) => [l.numItem, l.designation, l.unite ?? '', l.quantite, l.prixUnitaireHT, l.totalHT]),
     ['', 'TOTAL HT', '', '', '', lettre.totalHT],
@@ -192,18 +204,60 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
   const [gardeA, gardeB, gardeC] = await Promise.all((['DOSSIER ADMINISTRATIF', 'OFFRE TECHNIQUE', 'OFFRE FINANCIÈRE'] as const)
     .map((mention) => genererPageDeGarde(marcheId, entrepriseId, mention)));
   const lesExperts = await listerExperts(entrepriseId);
-  const cvs = await Promise.all(lesExperts.map(async (x, i) => ({
-    chemin: `Enveloppe_B_Technique/CV_${String(i + 1).padStart(2, '0')}_${nettoyerNomFichier(x.nomComplet)}.pdf`,
-    contenu: await genererCvPdf(x, entreprise.raisonSociale),
-  })));
+  const cvs = (await Promise.all(lesExperts.map(async (x, i) => {
+    const base = `Enveloppe_B_Technique/CV_${String(i + 1).padStart(2, '0')}_${nettoyerNomFichier(x.nomComplet)}`;
+    const fichiers: { chemin: string; contenu: Buffer }[] = [{ chemin: `${base}.pdf`, contenu: await genererCvPdf(x, entreprise.raisonSociale, await optionsCvExpert(x, entreprise)) }];
+    // Partie 9 · CV d'origine et diplôme téléversés, joints à côté du CV généré
+    for (const t of ['cv', 'diplome'] as const) {
+      const f = cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, t));
+      if (f) fichiers.push({ chemin: `${base}_${t === 'cv' ? 'cv_origine' : 'diplome'}${path.extname(f)}`, contenu: fs.readFileSync(f) });
+    }
+    return fichiers;
+  }))).flat();
+
+  // Partie 8 · Marchés similaires saisis par l'entreprise ; Partie 10 · tableau du matériel et justificatifs
+  const similaires = await listerSimilaires(entrepriseId);
+  const materiel = await tableauMaterielMarche(marcheId, entrepriseId);
+  const justificatifs = (materiel?.lignes ?? []).flatMap((l) => (l.materiel?.justificatifs ?? []).flatMap((j) => {
+    const f = cheminFichier(entrepriseId, j.fichier);
+    return f ? [{ chemin: `Enveloppe_B_Technique/Materiel/${String(l.numero).padStart(2, '0')}_${nettoyerNomFichier(l.materiel!.designation)}_${j.type.toLowerCase()}${path.extname(f)}`, contenu: fs.readFileSync(f) }] : [];
+  }));
   const garde = (env: string, pdf: Buffer | null) => (pdf ? [{ chemin: `${env}/00_page_de_garde.pdf`, contenu: pdf }] : []);
+
+  // Étape 1 · Pièces jointes de la checklist (rangées par enveloppe) et liste de ce qui reste à compléter
+  const ENVELOPPE_B = new Set(['PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'PROVENANCE_MATERIAUX', 'METHODOLOGIE', 'PLANNING', 'PLANS']);
+  const jointes = (await piecesJointesMarche(marcheId, entrepriseId)).map((p) => ({
+    chemin: `${ENVELOPPE_B.has(p.code) ? 'Enveloppe_B_Technique' : 'Enveloppe_A_Administrative'}/Pieces_jointes/${p.code.toLowerCase()}${path.extname(p.chemin)}`,
+    contenu: fs.readFileSync(p.chemin),
+  }));
+  const checklist = await checklistMarche(marcheId, entrepriseId);
+  const manques = checklist?.elements.filter((x) => x.statut === 'A_COMPLETER' || x.statut === 'EXPIREE') ?? [];
+
+  const optionsOffre = { lieu: o.lieu, date: o.date, signataireNom: o.signataireNom, qualiteSignataire: o.qualiteSignataire, estFinancementExterieur: o.estFinancementExterieur };
+  const offrePdf: { chemin: string; contenu: Buffer }[] = [];
+  for (const [nom, generer] of [['devis_quantitatif_estimatif.pdf', genererDqePdf], ['bordereau_prix_unitaires.pdf', genererBpuPdf]] as const) {
+    const r = await generer(marcheId, entrepriseId, optionsOffre);
+    if (r.ok) offrePdf.push({ chemin: nom, contenu: r.pdf });
+  }
 
   const racine = `Dossier_Soumission_${nettoyerNomFichier(m.numeroDao)}`;
   const zip = await zipEnMemoire([
     ...(accord ? [{ chemin: `${racine}/Enveloppe_A_Administrative/accord_groupement.pdf`, contenu: accord.pdf }] : []),
     { chemin: `${racine}/LISEZ_MOI.txt`, contenu: texteLisezMoi(m, entreprise, lignes, lettre, !!detail.verification?.complet) },
-    ...[...garde('Enveloppe_A_Administrative', gardeA), ...garde('Enveloppe_B_Technique', gardeB), ...garde('Enveloppe_C_Financiere', gardeC), ...cvs]
-      .map((f) => ({ ...f, chemin: `${racine}/${f.chemin}` })),
+    ...[...garde('Enveloppe_A_Administrative', gardeA), ...garde('Enveloppe_B_Technique', gardeB), ...garde('Enveloppe_C_Financiere', gardeC), ...cvs,
+      ...justificatifs, ...jointes].map((f) => ({ ...f, chemin: `${racine}/${f.chemin}` })),
+    ...(manques.length ? [{ chemin: `${racine}/A_COMPLETER.txt`, contenu: [
+      `DOSSIER INCOMPLET · ${checklist!.pourcentage} % · ${manques.length} pièce(s) à compléter avant le dépôt`, SEP,
+      ...manques.map((x) => `[ ] ${x.libelle}${x.statut === 'EXPIREE' ? ' (EXPIRÉE)' : ''} : ${x.message}`),
+    ].join('\r\n') }] : []),
+    // Partie 8 · Tableau des marchés similaires (enveloppe B)
+    ...(similaires.length ? [{ chemin: `${racine}/Enveloppe_B_Technique/marches_similaires.csv`, contenu: versCsv(['N°', 'Référence du marché', 'Objet', 'Montant (F CFA)', 'Année', 'Client (autorité contractante)'],
+      similaires.map((x, i) => [i + 1, x.reference, x.objet, x.montant, x.annee, x.client])) }] : []),
+    // Partie 10 · Matériel proposé au format du tableau du DAO
+    ...(materiel && materiel.lignes.length ? [{ chemin: `${racine}/Enveloppe_B_Technique/materiel_propose.csv`, contenu: versCsv(
+      ['N°', 'Matériel exigé', 'Nombre minimum requis', 'Description (type, capacité)', 'Quantité', 'Âge et état', 'Appartenance (location ou en propriété)', 'Justificatifs'],
+      materiel.lignes.map((l) => [l.numero, l.exige, l.quantiteExigee, l.description, l.quantite, l.ageEtat, l.appartenance,
+        l.materiel?.justificatifs.map((j) => LIBELLES_JUSTIFICATIF[j.type]).join(', ') ?? ''])) }] : []),
     // Enveloppe A · administrative
     { chemin: `${racine}/Enveloppe_A_Administrative/lettre_soumission.pdf`, contenu: lettre.pdf },
     { chemin: `${racine}/Enveloppe_A_Administrative/caution_soumission.txt`, contenu: texteCaution(m, entreprise) },
@@ -214,11 +268,13 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
     // Sans expert saisi : rappel de ce qu'il faut fournir ; sinon un PDF par expert (ci-dessus)
     ...(cvs.length ? [] : [{ chemin: `${racine}/Enveloppe_B_Technique/cv_experts.txt`, contenu: textePlaceholder('CV DES EXPERTS', [
       'Un CV daté et signé par expert proposé (module « Experts (CV) » du logiciel)', 'Copies des diplômes et attestations de travail', 'Lettre de disponibilité de chaque expert']) }]),
-    { chemin: `${racine}/Enveloppe_B_Technique/references.txt`, contenu: texteReferences(m, autres) },
+    { chemin: `${racine}/Enveloppe_B_Technique/references.txt`, contenu: texteReferences(m, autres, similaires) },
     // Enveloppe C · financière
     { chemin: `${racine}/Enveloppe_C_Financiere/lettre_soumission.pdf`, contenu: lettre.pdf },
     { chemin: `${racine}/Enveloppe_C_Financiere/bpu.csv`, contenu: bpu },
     { chemin: `${racine}/Enveloppe_C_Financiere/dqe.csv`, contenu: dqe },
+    // Étape 2 · DQE et BPU au format des dossiers réels
+    ...offrePdf.map((f) => ({ ...f, chemin: `${racine}/Enveloppe_C_Financiere/${f.chemin}` })),
   ]);
   return { ok: true, zip, nomFichier: `dossier-soumission-${nettoyerNomFichier(m.numeroDao)}.zip` };
 }

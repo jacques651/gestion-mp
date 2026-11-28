@@ -1,14 +1,14 @@
 // Partie 22.4 / 24.2 — Inscription (crée le compte et l'entreprise), carte deux colonnes
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, Loader2, User, Mail, Lock, Building2, Hash } from 'lucide-react';
+import { UserPlus, Loader2, User, Mail, Lock, Building2 } from 'lucide-react';
 import { register } from '@frontend/features/auth/auth.api';
 import { AuthCard, boutonAuth } from '@frontend/features/auth/AuthCard';
 import { CadreChamp, saisieCadre } from '@frontend/components/Brand/Marque';
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const [f, setF] = useState({ nom: '', email: '', motDePasse: '', confirmation: '', entrepriseNom: '', entrepriseIfu: '' });
+  const [f, setF] = useState({ nom: '', email: '', motDePasse: '', confirmation: '', entrepriseNom: '' });
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -45,10 +45,8 @@ export function RegisterPage() {
           {champ('motDePasse', 'Mot de passe *', <Lock className="h-4 w-4" />, { type: 'password', autoComplete: 'new-password', minLength: 8, placeholder: '8 caractères min.' })}
           {champ('confirmation', 'Confirmation *', <Lock className="h-4 w-4" />, { type: 'password', autoComplete: 'new-password' })}
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          {champ('entrepriseNom', 'Entreprise *', <Building2 className="h-4 w-4" />)}
-          {champ('entrepriseIfu', 'IFU *', <Hash className="h-4 w-4" />)}
-        </div>
+        {/* Inscription simplifiée : l'IFU se saisit plus tard dans « Mon entreprise » */}
+        {champ('entrepriseNom', 'Entreprise *', <Building2 className="h-4 w-4" />)}
         {erreur && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{erreur}</p>}
         <button type="submit" disabled={enCours} className={boutonAuth}>
           {enCours ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Créer le compte

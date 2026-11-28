@@ -38,7 +38,7 @@ export function CreateGroupementPage() {
       setMarche(d.marche);
       setMoi(e);
       // 1re ligne : votre entreprise, mandataire du groupement
-      setLignes([{ ...vide(), ifu: e.ifu, raisonSociale: e.raisonSociale, partTravaux: '60' }, { ...vide(), partTravaux: '40' }]);
+      setLignes([{ ...vide(), ifu: e.ifu ?? '', raisonSociale: e.raisonSociale, partTravaux: '60' }, { ...vide(), partTravaux: '40' }]);
     }).catch(setErreurChargement);
   }, [id]);
 
@@ -56,7 +56,7 @@ export function CreateGroupementPage() {
   }
 
   const saisies = lignes.map(versSaisie);
-  const problemes = moi ? validerGroupement(type, saisies, moi.ifu) : [];
+  const problemes = moi ? validerGroupement(type, saisies, moi.ifu ?? '') : [];
   const capacites = consoliderCapacites(saisies);
 
   async function soumettre(e: FormEvent) {

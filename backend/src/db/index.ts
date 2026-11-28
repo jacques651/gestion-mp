@@ -15,12 +15,114 @@ export const dossierData = process.env.DATA_DIR ?? path.resolve(racine, 'data');
 fs.mkdirSync(dossierData, { recursive: true });
 
 export const cheminBase = path.resolve(dossierData, 'marches-publics.db');
-export const client = new PGlite(cheminBase);
+export const fichierVerrouBase = path.join(dossierData, 'serveur.lock');
+
+/**
+ * Partie 21.3 · GestionMP.exe : verrou pris AVANT d'ouvrir la base.
+ * PGlite ne supporte qu'un seul processus par dossier de données : deux exécutables lancés coup sur coup
+ * (double-clic répété) ouvraient la même base en même temps et créaient les tables deux fois
+ * (« duplicate key … pg_type_typname_nsp_index »). Création atomique du fichier (« wx ») :
+ * vrai si une autre instance VIVANTE tient déjà la base (celle-ci ne doit alors pas l'ouvrir).
+ */
+export function prendreVerrouDemarrage(fichier = fichierVerrouBase): boolean {
+  const contenu = JSON.stringify({ pid: process.pid, depuis: new Date().toISOString() });
+  try {
+    fs.writeFileSync(fichier, contenu, { flag: 'wx' });
+    return false;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') return false;
+  }
+  try {
+    const { pid } = JSON.parse(fs.readFileSync(fichier, 'utf8')) as { pid?: number };
+    if (pid && pid !== process.pid) { process.kill(pid, 0); return true; } // lève une erreur si le processus est mort
+  } catch { /* verrou illisible ou processus terminé : verrou périmé */ }
+  fs.writeFileSync(fichier, contenu);
+  return false;
+}
+
+/** Vrai dans un second exécutable lancé pendant que le premier tourne : la base n'est PAS ouverte. */
+export const instanceDejaOuverte = dansExecutable ? prendreVerrouDemarrage() : false;
+// Second exécutable : base en mémoire, jamais le fichier (il rouvre seulement le navigateur puis s'arrête)
+export const client = instanceDejaOuverte ? new PGlite() : new PGlite(cheminBase);
 export const db = drizzle(client, { schema });
 
-/** Crée les tables si absentes (SQL aligné sur schema.ts). */
-export async function initDB(): Promise<void> {
-  await client.exec(`
+/** Tables créées par initDB, dans l'ordre du script (repérées dans le SQL lui-même). */
+const tablesDuSchema = (sql: string) => [...sql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+
+/**
+ * Partie 21.3 · Réparation d'une base interrompue en pleine création de table (arrêt brutal, double lancement) :
+ * le type composite de la table (et son tableau « _table ») existe sans la table, et CREATE TABLE IF NOT EXISTS échoue.
+ * On ne retire que ces restes ORPHELINS (table absente) : aucune donnée existante n'est touchée.
+ */
+export async function reparerTypesOrphelins(tables: string[]): Promise<string[]> {
+  if (!tables.length) return [];
+  const noms = tables.flatMap((t) => [t, `_${t}`]);
+  const r = await client.query<{ typname: string }>(
+    `DELETE FROM pg_type t WHERE t.typnamespace = 'public'::regnamespace AND t.typname = ANY($1)
+       AND to_regclass('public.' || ltrim(t.typname, '_')) IS NULL RETURNING t.typname`, [noms]);
+  return r.rows.map((x) => x.typname);
+}
+
+// Une seule création du schéma par processus, même si initDB est appelée plusieurs fois en parallèle
+let initialisation: Promise<void> | null = null;
+
+/** Crée les tables si absentes (SQL aligné sur schema.ts). Exécutée une seule fois par processus. */
+export function initDB(): Promise<void> {
+  initialisation ??= creerSchema().catch((e) => { initialisation = null; throw e; });
+  return initialisation;
+}
+
+/** Catalogues système dont les index peuvent rester incohérents après un arrêt brutal. */
+const CATALOGUES = ['pg_class', 'pg_type', 'pg_attribute', 'pg_attrdef', 'pg_constraint', 'pg_depend', 'pg_index', 'pg_sequence', 'pg_namespace'];
+
+/**
+ * Partie 21.3 · Base arrêtée brutalement (fenêtre fermée, coupure, double lancement) : un index du catalogue
+ * (pg_type_typname_nsp_index) peut garder une entrée sans ligne correspondante. CREATE TABLE IF NOT EXISTS échoue
+ * alors avec « duplicate key … pg_type_typname_nsp_index » alors que la table n'existe pas. Reconstruire ces index
+ * (REINDEX) corrige la base sans toucher aux données. Une copie du dossier de la base est faite avant.
+ */
+export async function reparerCatalogue(): Promise<string | null> {
+  let copie: string | null = null;
+  try {
+    copie = path.join(dossierData, 'sauvegardes', `avant-reparation-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    fs.mkdirSync(path.dirname(copie), { recursive: true });
+    fs.cpSync(cheminBase, copie, { recursive: true });
+  } catch { copie = null; /* copie impossible (disque plein…) : la réparation reste sans risque pour les données */ }
+  for (const t of CATALOGUES) await client.exec(`REINDEX TABLE pg_catalog.${t}`);
+  return copie;
+}
+
+const estDoublonCatalogue = (e: unknown) => (e as { code?: string }).code === '23505' || /already exists/i.test((e as Error).message);
+
+/** Tables du schéma absentes de la base (nouvelle installation, mise à jour, ou création interrompue). */
+export async function tablesManquantes(tables: string[]): Promise<string[]> {
+  // Lecture directe de pg_class, sans to_regclass : une recherche par nom avant la réparation mettrait en cache
+  // l'entrée fantôme et ferait encore échouer la création (« type … already exists »)
+  const r = await client.query<{ relname: string }>(`SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'`);
+  const presentes = new Set(r.rows.map((x) => x.relname));
+  return tables.filter((t) => !presentes.has(t));
+}
+
+async function creerSchema(): Promise<void> {
+  const tables = tablesDuSchema(SCHEMA_SQL);
+  try { await reparerTypesOrphelins(tables); } catch { /* catalogue non modifiable : on tente quand même */ }
+  // Partie 21.3 · Des tables sont à créer : on reconstruit d'abord les index du catalogue. Après un arrêt brutal,
+  // pg_type_typname_nsp_index peut garder une entrée fantôme (« duplicate key » sur une table absente) ; la réparation
+  // doit précéder la création (après un échec, la même session ne se répare plus). Rien n'est fait si tout existe.
+  let copie: string | null = null;
+  try { if ((await tablesManquantes(tables)).length) copie = await reparerCatalogue(); } catch { /* on tente quand même */ }
+  try {
+    await client.exec(SCHEMA_SQL);
+  } catch (e) {
+    if (estDoublonCatalogue(e)) {
+      throw new Error(`Base de données endommagée (${(e as Error).message}). Fermez toutes les fenêtres GESTION_MP, `
+        + `puis relancez. Si l’erreur persiste, restaurez la dernière sauvegarde du dossier data${copie ? ` (copie faite : ${copie})` : ''}.`);
+    }
+    throw e;
+  }
+}
+
+const SCHEMA_SQL = `
     CREATE TABLE IF NOT EXISTS entreprises (
       id SERIAL PRIMARY KEY,
       raison_sociale VARCHAR(255) NOT NULL,
@@ -158,6 +260,48 @@ export async function initDB(): Promise<void> {
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS coef_oab_bas NUMERIC(4,3) NOT NULL DEFAULT 0.85;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS coef_oab_haut NUMERIC(4,3) NOT NULL DEFAULT 1.15;
     ALTER TABLE lignes_offre_financiere ADD COLUMN IF NOT EXISTS unite_dao VARCHAR(30);
+    ALTER TABLE lignes_offre_financiere ADD COLUMN IF NOT EXISTS chapitre VARCHAR(255);
+    ALTER TABLE lignes_offre_financiere ADD COLUMN IF NOT EXISTS sous_chapitre VARCHAR(255);
     ALTER TABLE lignes_offre_financiere ALTER COLUMN quantite TYPE NUMERIC(14,3);
-  `);
-}
+    -- Partie 4 : en-tête personnalisé ; Partie 9 : options du CV ; Partie 10 : matériel exigé par le DAO
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS entete_texte VARCHAR(400);
+    -- Inscription simplifiée : IFU facultatif (NULL autorisé plusieurs fois malgré UNIQUE en PostgreSQL)
+    ALTER TABLE entreprises ALTER COLUMN ifu DROP NOT NULL;
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS materiel_exige TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE experts ADD COLUMN IF NOT EXISTS inclure_diplome BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE experts ADD COLUMN IF NOT EXISTS ignorer_alertes BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE experts ADD COLUMN IF NOT EXISTS fichier_cv VARCHAR(100);
+    ALTER TABLE experts ADD COLUMN IF NOT EXISTS fichier_diplome VARCHAR(100);
+    -- Partie 8 : marchés similaires ; Partie 10 : matériel de l'entreprise
+    CREATE TABLE IF NOT EXISTS marches_similaires (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      reference VARCHAR(150) NOT NULL,
+      objet TEXT NOT NULL,
+      montant NUMERIC(15,2) NOT NULL,
+      annee INTEGER NOT NULL,
+      client VARCHAR(255) NOT NULL
+    );
+    -- Étape 1 : checklist du dossier (pièces jointes, NÉANT, non exigées)
+    CREATE TABLE IF NOT EXISTS pieces_dossier (
+      id SERIAL PRIMARY KEY,
+      marche_id INTEGER NOT NULL REFERENCES marches(id),
+      code VARCHAR(40) NOT NULL,
+      statut VARCHAR(20) NOT NULL,
+      fichier VARCHAR(100),
+      nom_origine VARCHAR(150),
+      date_expiration VARCHAR(10),
+      UNIQUE (marche_id, code)
+    );
+    CREATE TABLE IF NOT EXISTS materiels (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      designation VARCHAR(255) NOT NULL,
+      quantite INTEGER NOT NULL DEFAULT 1,
+      annee INTEGER,
+      etat VARCHAR(50) NOT NULL DEFAULT 'Bon',
+      appartenance VARCHAR(30) NOT NULL DEFAULT 'PROPRE',
+      immatriculation VARCHAR(50),
+      justificatifs TEXT NOT NULL DEFAULT '[]'
+    );
+`;

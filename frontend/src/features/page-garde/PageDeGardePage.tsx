@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, FileDown, Loader2, Save } from 'lucide-react';
-import { MENTIONS_PAGE_DE_GARDE, validerPageDeGarde, type EntrepriseDetail, type MarcheVue, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
+import { MENTIONS_PAGE_DE_GARDE, modelePageDeGardeDao, validerPageDeGarde, type EntrepriseDetail, type MarcheVue, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
 import { court, uneLigne } from '@domain/utils/texte';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Explication } from '@frontend/components/Aide';
@@ -21,6 +21,9 @@ export function ApercuPageDeGarde({ p, marche, entreprise, mention, logo }: { p:
       <p className="mt-6 text-lg font-bold leading-snug text-teal-700">{p.titre || '·'}</p>
       <p className="mt-2 text-xs text-slate-600">Référence : {uneLigne(marche.numeroDao)}</p>
       {p.sousTitre && <p className="mt-3 text-sm italic">{p.sousTitre}</p>}
+      {/* Partie 4 · Lot et financement du DAO */}
+      {marche.lot && <p className="mt-2 text-xs font-bold uppercase">{uneLigne(marche.lot)}</p>}
+      {marche.sourceFinancement && <p className="mt-1 text-[11px]">Financement : {uneLigne(marche.sourceFinancement)}</p>}
       <p className="mt-auto w-4/5 rounded bg-teal-700 px-3 py-2 text-sm font-bold text-white">{mention}</p>
       <div className="mt-auto text-[11px]">
         <p>Soumissionnaire :</p>
@@ -82,6 +85,11 @@ export function PageDeGardePage() {
                 {marches!.map((m) => <option key={m.id} value={m.id}>{uneLigne(m.numeroDao)} · {court(uneLigne(m.objetMarche), 70)}</option>)}
               </select>
             </label>
+            {/* Partie 4 · Modèle « DAO » : titre et sous-titre en capitales, comme le DAO AGRIDI */}
+            {marche && (
+              <button type="button" onClick={() => setP({ ...p, ...modelePageDeGardeDao(marche) })}
+                className="justify-self-start rounded-lg border border-tk-border px-3 py-1.5 text-sm hover:bg-tk-panel">Appliquer le modèle DAO (« RÉPONSE AU DOSSIER… POUR LES TRAVAUX DE… »)</button>
+            )}
             <label className="text-sm text-tk-muted">Titre
               <input maxLength={200} className={`${champ} mt-1`} value={p.titre} onChange={(e) => setP({ ...p, titre: e.target.value })} placeholder="Réponse au Dossier de Demande de Prix" />
             </label>

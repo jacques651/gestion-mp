@@ -50,6 +50,10 @@ export interface OptionsLettre {
   // Partie 5 · Signataire saisi dans le formulaire de la lettre
   signataireNom?: string;
   qualiteSignataire?: string;
+  /** Étape 2 · Modèle de lettre (AUTO : demande de prix si le numéro commence par DPX), rabais et additifs */
+  modele?: 'AUTO' | 'MANUEL' | 'DPX';
+  rabais?: string;
+  additifs?: string;
 }
 
 /** Paramètres communs à la lettre et au dossier complet. */
@@ -60,6 +64,9 @@ function parametres(o: OptionsLettre): string {
   if (o.estFinancementExterieur) params.set('financementExterieur', '1');
   if (o.signataireNom?.trim()) params.set('signataire', o.signataireNom.trim());
   if (o.qualiteSignataire?.trim()) params.set('qualite', o.qualiteSignataire.trim());
+  if (o.modele && o.modele !== 'AUTO') params.set('modele', o.modele);
+  if (o.rabais?.trim()) params.set('rabais', o.rabais.trim());
+  if (o.additifs?.trim()) params.set('additifs', o.additifs.trim());
   return params.toString();
 }
 
@@ -98,3 +105,12 @@ export const listerLettresGenerees = () => fetch('/api/lettres-generees').then((
 export const majParametresMarche = (marcheId: number, d: import('@domain/entities').ParametresMarcheData) =>
   fetch(`/api/marches/${marcheId}/parametres`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
     .then((r) => lire<MarcheVue>(r));
+
+// Partie 7 · Modification d'une ligne du DQE
+export const modifierLigne = (marcheId: number, ligneId: number, d: Partial<NouvelleLigneData>) =>
+  fetch(`/api/marches/${marcheId}/lignes/${ligneId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+    .then((r) => lire<LigneOffreVue>(r));
+
+// Étape 2 · DQE et BPU au format des dossiers réels (PDF)
+export const telechargerOffrePdf = (marcheId: number, type: 'dqe' | 'bpu', numeroDao: string, o: OptionsLettre = {}) =>
+  telecharger(`/api/marches/${marcheId}/${type}.pdf?${parametres(o)}`, `${type === 'dqe' ? 'DQE' : 'BPU'}-${nettoyerNomFichier(numeroDao)}.pdf`);

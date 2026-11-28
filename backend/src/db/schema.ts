@@ -7,7 +7,8 @@ import {
 export const entreprises = pgTable('entreprises', {
   id: serial('id').primaryKey(),
   raisonSociale: varchar('raison_sociale', { length: 255 }).notNull(),
-  ifu: varchar('ifu', { length: 50 }).notNull().unique(),
+  // Inscription simplifiée : IFU facultatif à la création du compte, saisi ensuite dans « Mon entreprise »
+  ifu: varchar('ifu', { length: 50 }).unique(),
   rccm: varchar('rccm', { length: 50 }),
   regimeImposition: varchar('regime_imposition', { length: 10 }).notNull().default('RNI'),
   statutJeunePme: boolean('statut_jeune_pme').notNull().default(false),
@@ -17,6 +18,8 @@ export const entreprises = pgTable('entreprises', {
   email: varchar('email', { length: 100 }),
   banqueCaution: varchar('banque_caution', { length: 100 }),
   qualiteSignataire: varchar('qualite_signataire', { length: 100 }),
+  // Partie 4 · En-tête personnalisé (texte sous le logo) : lettre de soumission, page de garde et CV
+  enteteTexte: varchar('entete_texte', { length: 400 }),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -71,6 +74,8 @@ export const marches = pgTable('marches', {
   // Partie 6 · Coefficients de l'offre anormalement basse / élevée (0,85 et 1,15 par défaut, à vérifier dans les DPAO)
   coefOabBas: numeric('coef_oab_bas', { precision: 4, scale: 3 }).notNull().default('0.85'),
   coefOabHaut: numeric('coef_oab_haut', { precision: 4, scale: 3 }).notNull().default('1.15'),
+  // Partie 10 · Matériel exigé par le DAO (JSON : [{ designation, quantite }]), repris à l'import
+  materielExige: text('materiel_exige').notNull().default('[]'),
 });
 
 // Lignes du bordereau des prix de l'offre financière
@@ -82,6 +87,9 @@ export const lignesOffreFinanciere = pgTable('lignes_offre_financiere', {
   quantite: numeric('quantite', { precision: 14, scale: 3 }).notNull(),
   // Partie 6 · Unité reprise du DAO (lignes hors mercuriale ou prix libres)
   uniteDao: varchar('unite_dao', { length: 30 }),
+  // Étape 2 · Chapitre et sous-chapitre du DQE (sous-totaux)
+  chapitre: varchar('chapitre', { length: 255 }),
+  sousChapitre: varchar('sous_chapitre', { length: 255 }),
   prixUnitaireProposeHt: numeric('prix_unitaire_propose_ht', { precision: 15, scale: 2 }).notNull(),
   mercurialeArticleId: integer('mercuriale_article_id').references(() => mercurialePrix.id),
   alerteMercuriale: varchar('alerte_mercuriale', { length: 20 }).default('CONFORME'),
@@ -159,8 +167,48 @@ export const experts = pgTable('experts', {
   diplomes: text('diplomes').notNull().default('[]'),
   experiences: text('experiences').notNull().default('[]'),
   referencesTexte: text('references_texte').notNull().default(''),
+  // Partie 9 · Diplôme en fin de CV, avertissement d'année ignoré, fichiers joints (CV et diplôme d'origine)
+  inclureDiplome: boolean('inclure_diplome').notNull().default(false),
+  ignorerAlertes: boolean('ignorer_alertes').notNull().default(false),
+  fichierCv: varchar('fichier_cv', { length: 100 }),
+  fichierDiplome: varchar('fichier_diplome', { length: 100 }),
   createdAt: timestamp('created_at').defaultNow(),
 });
+
+// Partie 8 · Marchés similaires déjà exécutés (références de l'entreprise)
+export const marchesSimilaires = pgTable('marches_similaires', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  reference: varchar('reference', { length: 150 }).notNull(),
+  objet: text('objet').notNull(),
+  montant: numeric('montant', { precision: 15, scale: 2 }).notNull(),
+  annee: integer('annee').notNull(),
+  client: varchar('client', { length: 255 }).notNull(),
+});
+
+// Partie 10 · Matériel de l'entreprise et justificatifs (JSON : [{ type, fichier, nomOrigine }])
+export const materiels = pgTable('materiels', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  designation: varchar('designation', { length: 255 }).notNull(),
+  quantite: integer('quantite').notNull().default(1),
+  annee: integer('annee'),
+  etat: varchar('etat', { length: 50 }).notNull().default('Bon'),
+  appartenance: varchar('appartenance', { length: 30 }).notNull().default('PROPRE'),
+  immatriculation: varchar('immatriculation', { length: 50 }),
+  justificatifs: text('justificatifs').notNull().default('[]'),
+});
+
+// Étape 1 · Checklist du dossier : pièce jointe, « NÉANT » ou non exigée, par marché et par code de pièce
+export const piecesDossier = pgTable('pieces_dossier', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id),
+  code: varchar('code', { length: 40 }).notNull(),
+  statut: varchar('statut', { length: 20 }).notNull(),
+  fichier: varchar('fichier', { length: 100 }),
+  nomOrigine: varchar('nom_origine', { length: 150 }),
+  dateExpiration: varchar('date_expiration', { length: 10 }),
+}, (t) => [uniqueIndex('pieces_dossier_marche_code').on(t.marcheId, t.code)]);
 
 // Types inférés (lecture / insertion)
 export type Entreprise = typeof entreprises.$inferSelect;

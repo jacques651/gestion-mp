@@ -331,16 +331,51 @@ export function lignesDuTableau(t: Noeud): LigneDao[] | null {
   const part = (f: (l: string[]) => boolean) => donnees.filter(f).length / donnees.length;
   // Désignation majoritairement textuelle, quantité majoritairement numérique : sinon le tableau est ignoré
   if (part((l) => estLigneValide({ designation: l[c.designation] ?? '' })) < 0.6) return null;
-  if (part((l) => estQuantite(l[c.quantite] ?? '')) < 0.6) return null;
+  // Étape 2 · Les titres de chapitre (sans quantité ni unité, ou cellule fusionnée) ne comptent pas dans le contrôle
+  const titre = (l: string[]) => !(l[c.quantite] ?? '').trim() || (l[c.quantite] ?? '') === (l[c.designation] ?? '');
+  const mesurables = donnees.filter((l) => !titre(l) || (c.unite >= 0 && (l[c.unite] ?? '').trim() && (l[c.unite] ?? '') !== (l[c.designation] ?? '')));
+  if (!mesurables.length || mesurables.filter((l) => estQuantite(l[c.quantite] ?? '')).length / mesurables.length < 0.6) return null;
 
-  const resultat = donnees
-    .filter((l) => estQuantite(l[c.quantite] ?? ''))
-    .map((l) => ({
-      numero: c.numero >= 0 ? l[c.numero] : undefined,
-      designation: (l[c.designation] ?? '').replace(/\s+/g, ' ').trim(),
-      unite: c.unite >= 0 ? l[c.unite] ?? '' : '',
-      quantite: lireMontantDao(l[c.quantite] ?? ''),
-    }))
+  // Étape 2 · Lignes sans quantité = titres de chapitre (« 0 · Travaux préparatoires », cellule fusionnée « I-TERRASSEMENT… »)
+  // ou de sous-chapitre (numéro « 7.1 », ou titre sans numéro dans un chapitre ouvert). Une ligne « SOUS TOTAL » ferme
+  // le sous-chapitre ouvert, sinon le chapitre ; son numéro (« SOUS TOTAL IV ») complète un chapitre resté sans numéro.
+  type Titre = { texte: string };
+  let chapitre: Titre | null = null;
+  let sousChapitre: Titre | null = null;
+  const ROMAIN = /^[IVXLC]+\b/;
+  const brutes = lignes.slice(debut).flatMap((l) => {
+    const designation = (l[c.designation] ?? '').replace(/\s+/g, ' ').trim();
+    const numero = c.numero >= 0 ? (l[c.numero] ?? '').replace(/\s+/g, ' ').trim() : '';
+    if (/^(total|sous[- ]?total|montant)/i.test(designation)) {
+      // Ligne de total : ferme le chapitre comme un sous-total, jamais une ligne de quantités
+      if (!/^sous[- ]?total/i.test(designation)) return [];
+    } else if (estQuantite(l[c.quantite] ?? '')) {
+      return [{ numero: numero || undefined, designation, unite: c.unite >= 0 ? l[c.unite] ?? '' : '', quantite: lireMontantDao(l[c.quantite] ?? ''), chapitre, sousChapitre }];
+    }
+    if (!designation) return [];
+    const st = designation.match(/^sous[- ]?total\s*(.*)$/i);
+    if (st) {
+      const ref = st[1].trim().toUpperCase();
+      // « Sous-total VII-1 » ferme le sous-chapitre ; « Sous-total VII » (ou sans sous-chapitre ouvert) ferme le chapitre
+      if (sousChapitre && /[-.]\s*\d+$/.test(ref)) sousChapitre = null;
+      else {
+        sousChapitre = null;
+        if (chapitre && ref && !chapitre.texte.toUpperCase().startsWith(ref.split(/[\s-]/)[0])) chapitre.texte = `${ref} · ${chapitre.texte}`;
+        chapitre = null;
+      }
+      return [];
+    }
+    if (/^(total|montant|tva)/i.test(designation)) return [];
+    const titre = !numero || numero === designation ? designation : `${numero} · ${designation}`;
+    const numerote = /^\d+$/.test(numero) || ROMAIN.test(numero) || ROMAIN.test(designation) || /^\d+\s*[-.·]/.test(designation);
+    if (/^\d+\.\d+$/.test(numero)) sousChapitre = { texte: titre };
+    // Titre sans numéro dans un chapitre ouvert (« Fourniture et pose y compris sujétions ») : simple note, ignorée
+    else if (!numerote && chapitre) return [];
+    else { chapitre = { texte: titre }; sousChapitre = null; }
+    return [];
+  });
+  const resultat = brutes
+    .map(({ chapitre: ch, sousChapitre: sc, ...l }) => ({ ...l, ...(ch ? { chapitre: ch.texte } : {}), ...(sc ? { sousChapitre: sc.texte } : {}) }))
     .filter((l) => Number.isFinite(l.quantite) && l.quantite > 0 && estLigneValide(l));
   // Moins de 2 vraies lignes : pas de tableau de quantités exploitable
   return resultat.length >= 2 ? resultat : null;

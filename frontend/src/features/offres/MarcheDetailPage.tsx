@@ -1,5 +1,5 @@
 // Partie 19.3 · Détail d'un marché : saisie des lignes de l'offre avec contrôle mercuriale en temps réel
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { GroupementVue } from '@domain/entities';
 import { getGroupement, supprimerGroupement, telechargerAccord } from '@frontend/features/groupements/groupements.api';
@@ -7,6 +7,10 @@ import { Briefcase, Loader2, Plus, Trash2, ArrowLeft, FileDown, FolderDown, User
 import type { ArticleMercuriale } from '@domain/entities';
 import type { StatutAlerte } from '@domain/rules/mercuriale.rules';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
+import { TableauMaterielMarche } from '@frontend/features/references/TableauMaterielMarche';
+import { ChecklistDossier } from '@frontend/features/dossier/ChecklistDossier';
+import { getChecklist } from '@frontend/features/dossier/checklist.api';
+import { LigneDqeEdition } from '@frontend/features/offres/LigneDqeEdition';
 import { BandeauPrix } from '@frontend/features/offres/BandeauPrix';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { AlerteStatut } from '@frontend/components/AlerteStatut';
@@ -14,7 +18,7 @@ import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement'
 import { champsLettreManquants, getEntreprise } from '@frontend/features/parametres/entreprise.api';
 import { uneLigne } from '@domain/utils/texte';
 import {
-  ajouterLigne, getArticlesMercuriale, getMarche, supprimerLigne, telechargerDossierComplet, telechargerLettreSoumission, verifierLigne, type DetailMarche,
+  ajouterLigne, getArticlesMercuriale, modifierLigne, telechargerOffrePdf, getMarche, supprimerLigne, telechargerDossierComplet, telechargerLettreSoumission, verifierLigne, type DetailMarche,
 } from '@frontend/features/marches/marches.api';
 
 const champ = 'w-full rounded-lg border bg-tk-panel px-3 py-2 text-tk-text outline-none transition-colors';
@@ -82,6 +86,8 @@ export function MarcheDetailPage() {
   const [verif, setVerif] = useState<{ statut: StatutAlerte; message?: string } | null>(null);
   const [verifEnCours, setVerifEnCours] = useState(false);
   const [enregistrement, setEnregistrement] = useState(false);
+  // Partie 7 · Ligne du DQE en cours de modification
+  const [edition, setEdition] = useState<number | null>(null);
 
   const recharger = useCallback(async () => setDetail(await getMarche(id)), [id]);
 
@@ -162,6 +168,14 @@ export function MarcheDetailPage() {
   // Partie 10 du manuel (Checklist) · Dossier complet (enveloppes A, B, C)
   async function telechargerZip() {
     setErreur(null);
+    // Étape 1 · Avertissement avant génération si des pièces manquent (la génération reste possible)
+    try {
+      const c = await getChecklist(id);
+      if (!c.complet) {
+        const manques = c.elements.filter((x) => x.statut === 'A_COMPLETER' || x.statut === 'EXPIREE').map((x) => `· ${x.libelle}`);
+        if (!window.confirm(`Dossier complet à ${c.pourcentage} % : ${manques.length} pièce(s) à compléter.\n\n${manques.slice(0, 12).join('\n')}${manques.length > 12 ? '\n…' : ''}\n\nGénérer quand même ? La liste sera jointe (A_COMPLETER.txt).`)) return;
+      }
+    } catch { /* checklist indisponible : on génère sans avertissement */ }
     setZipEnCours(true);
     try {
       await telechargerDossierComplet(id, detail!.marche.numeroDao, {
@@ -186,6 +200,8 @@ export function MarcheDetailPage() {
 
       {/* En-tête du marché */}
       <PageBanner titre={uneLigne(m.objetMarche)} description={`${uneLigne(m.numeroDao)} · ${uneLigne(m.autoriteContractante)}`} icone={<Briefcase className="h-5 w-5" />} />
+      {/* Étape 1 · Complétude du dossier : statut de chaque pièce, mis à jour avec les données du marché */}
+      <ChecklistDossier marcheId={id} version={detail} />
       <BandeauPrix marche={m} totauxLignesHT={detail.lignes.map((l) => l.totalHT)} regimeImposition={regime} financementExterieur={financementExterieur}
         onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
       <div className="grid gap-3 sm:grid-cols-4">
@@ -272,6 +288,14 @@ export function MarcheDetailPage() {
             className="inline-flex items-center gap-2 rounded-lg border-2 border-tk-accent bg-[color-mix(in_srgb,var(--tk-accent)_12%,transparent)] px-4 py-2 text-sm font-semibold text-tk-accent hover:bg-[color-mix(in_srgb,var(--tk-accent)_22%,transparent)] disabled:cursor-not-allowed disabled:opacity-60">
             {zipEnCours ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderDown className="h-4 w-4" />} Télécharger le Dossier Complet (ZIP)
           </button>
+          {/* Étape 2 · DQE (chapitres, sous-totaux, arrêté en lettres) et BPU (prix en lettres) au format des dossiers réels */}
+          {(['dqe', 'bpu'] as const).map((t) => (
+            <button key={t} type="button" disabled={detail.lignes.length === 0}
+              onClick={() => telechargerOffrePdf(id, t, m.numeroDao, { lieu, estFinancementExterieur: financementExterieur }).catch((err) => setErreur((err as Error).message))}
+              className="inline-flex items-center gap-2 rounded-lg border border-tk-border px-4 py-2 text-sm font-semibold hover:bg-tk-panel hover:text-tk-accent disabled:opacity-60">
+              <FileDown className="h-4 w-4" /> {t === 'dqe' ? 'Devis (DQE) PDF' : 'Bordereau (BPU) PDF'}
+            </button>
+          ))}
         </div>
         {erreur && <p className="w-full text-sm text-red-600 dark:text-red-300 md:col-span-2">{erreur}</p>}
       </section>
@@ -287,7 +311,15 @@ export function MarcheDetailPage() {
           </thead>
           <tbody>
             {detail.lignes.length === 0 && <tr><td colSpan={7} className="p-4 text-tk-muted">Aucune ligne. Ajoutez la première ci-dessous.</td></tr>}
-            {detail.lignes.map((l) => (
+            {detail.lignes.map((l, i) => (
+              <Fragment key={l.id}>
+              {/* Étape 2 · Titre de chapitre / sous-chapitre quand il change */}
+              {l.chapitre && l.chapitre !== detail.lignes[i - 1]?.chapitre && <tr className="bg-tk-panel"><td colSpan={7} className="px-3 py-1.5 text-xs font-bold uppercase">{l.chapitre}</td></tr>}
+              {l.sousChapitre && (l.sousChapitre !== detail.lignes[i - 1]?.sousChapitre || l.chapitre !== detail.lignes[i - 1]?.chapitre) && <tr><td colSpan={7} className="px-3 py-1 text-xs font-semibold">{l.sousChapitre}</td></tr>}
+              {edition === l.id ? (
+              <LigneDqeEdition key={l.id} ligne={l} onAnnuler={() => setEdition(null)}
+                onValider={async (d) => { try { await modifierLigne(id, l.id, d); setEdition(null); await recharger(); } catch (err) { setErreur((err as Error).message); } }} />
+            ) : (
               <tr key={l.id} className="border-b border-tk-border last:border-0">
                 <td className="p-3 text-tk-muted">{l.numItem}</td>
                 <td className="p-3">{uneLigne(l.designation)}{l.codeArticle && <span className="ml-2 text-xs text-tk-muted">({l.codeArticle})</span>}</td>
@@ -302,11 +334,16 @@ export function MarcheDetailPage() {
                     </span>
                   ) : <span className="whitespace-nowrap rounded-full border border-slate-500/40 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">Prix libre</span>}
                 </td>
-                <td className="p-3 text-right">
+                <td className="whitespace-nowrap p-3 text-right">
+                  {/* Partie 7 · Modifier la ligne sur place */}
+                  <button type="button" onClick={() => setEdition(l.id)} title="Modifier la ligne"
+                    className="rounded-md p-1.5 text-tk-muted hover:bg-tk-panel hover:text-tk-accent"><PenLine className="h-4 w-4" /></button>
                   <button type="button" onClick={() => supprimer(l.id)} title="Supprimer la ligne"
                     className="rounded-md p-1.5 text-tk-muted hover:bg-tk-panel hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
                 </td>
               </tr>
+            )}
+              </Fragment>
             ))}
           </tbody>
           {detail.lignes.length > 0 && (
@@ -368,6 +405,8 @@ export function MarcheDetailPage() {
           </button>
         </div>
       </form>
+      {/* Partie 10 · Matériel exigé par le DAO, rempli avec le parc de l'entreprise */}
+      <TableauMaterielMarche marcheId={id} />
     </div>
   );
 }

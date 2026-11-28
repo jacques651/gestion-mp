@@ -15,7 +15,7 @@ export async function daoImportRoutes(app: FastifyInstance): Promise<void> {
 
   // Partie 3.1 du manuel (conformité) · « ?ocr=0 » : mode natif seul, renvoie le code SCAN_DETECTE si le PDF est un scan
   // (le client relance alors avec « ?ocr=1 » en affichant la progression de l'OCR). Sans paramètre : bascule automatique.
-  app.post<{ Querystring: { ocr?: string } }>('/api/dao/analyser', async (req, reply) => {
+  app.post<{ Querystring: { ocr?: string; images?: string } }>('/api/dao/analyser', async (req, reply) => {
     if (!req.isMultipart()) return reply.code(400).send({ erreur: 'Envoyez le DAO en multipart/form-data (champ « fichier »).' });
 
     let tampon: Buffer | null = null;
@@ -41,7 +41,8 @@ export async function daoImportRoutes(app: FastifyInstance): Promise<void> {
     const temporaire = path.join(os.tmpdir(), `gmp-dao-${crypto.randomUUID()}.pdf`);
     fs.writeFileSync(temporaire, tampon, { mode: 0o600 });
     try {
-      return await extraireDaoNatif(temporaire, { ocr: req.query.ocr !== '0' });
+      // Priorité 3 · « ?images=1 » : lit aussi par OCR le texte des images du DAO natif
+      return await extraireDaoNatif(temporaire, { ocr: req.query.ocr !== '0', ocrImages: req.query.images === '1' });
     } catch (e) {
       if (e instanceof ErreurDao) return reply.code(e.statusCode).send({ erreur: e.message, code: e.code });
       throw e;

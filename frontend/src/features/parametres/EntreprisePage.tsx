@@ -2,6 +2,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Building2, Loader2, Save, CheckCircle2, ImagePlus, Trash2 } from 'lucide-react';
 import type { EntrepriseDetail } from '@domain/entities';
+import { LiensReferences } from '@frontend/features/references/LiensReferences';
+import { EnteteEntreprise } from '@frontend/features/parametres/EnteteEntreprise';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
 import { envoyerLogo, getEntreprise, majEntreprise, supprimerLogo, TAILLE_MAX_LOGO, urlLogo } from '@frontend/features/parametres/entreprise.api';
@@ -11,7 +13,7 @@ const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 t
 type Formulaire = Record<'raisonSociale' | 'ifu' | 'rccm' | 'adresse' | 'telephone' | 'email' | 'banqueCaution' | 'qualiteSignataire' | 'regimeImposition', string> & { statutJeunePme: boolean };
 
 const versFormulaire = (e: EntrepriseDetail): Formulaire => ({
-  raisonSociale: e.raisonSociale, ifu: e.ifu, rccm: e.rccm ?? '', adresse: e.adresse ?? '', telephone: e.telephone ?? '', email: e.email ?? '',
+  raisonSociale: e.raisonSociale, ifu: e.ifu ?? '', rccm: e.rccm ?? '', adresse: e.adresse ?? '', telephone: e.telephone ?? '', email: e.email ?? '',
   banqueCaution: e.banqueCaution ?? '', qualiteSignataire: e.qualiteSignataire ?? '', regimeImposition: e.regimeImposition, statutJeunePme: e.statutJeunePme,
 });
 
@@ -94,6 +96,8 @@ export function EntreprisePage() {
             {/* Partie 5 · IFU modifiable ; un IFU déjà attribué à une autre entreprise est refusé par le serveur */}
             <label className="text-sm text-tk-muted">IFU
               <input required maxLength={50} className={`${champ} mt-1`} value={f.ifu} onChange={(e) => { setEnregistre(false); setF({ ...f, ifu: e.target.value }); }} />
+              {/* Inscription simplifiée : IFU pas encore renseigné */}
+              {!entreprise?.ifu && <span className="mt-1 block text-xs text-orange-700 dark:text-orange-300">Saisissez votre IFU ici. Il est obligatoire pour générer la lettre de soumission.</span>}
             </label>
             {ligne('rccm', 'RCCM', { maxLength: 50 })}
           </fieldset>
@@ -148,6 +152,10 @@ export function EntreprisePage() {
           </div>
         </form>
       )}
+      {/* Partie 4 · En-tête personnalisé des documents */}
+      {f && <EnteteEntreprise />}
+      {/* Partie 8 et 10 · Références et matériel de l'entreprise */}
+      {f && <LiensReferences />}
     </div>
   );
 }

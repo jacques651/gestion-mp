@@ -112,3 +112,35 @@ describe('P6 · Offre anormalement basse (M = 0,6 E + 0,4 P)', () => {
     expect(analyserOab(1000, null).statut).toBe('INCONNU');
   });
 });
+
+describe('P3 · OCR des images d’un DAO natif', () => {
+  it('compte les images et n’ajoute que les lignes nouvelles de l’OCR', async () => {
+    const { compterImages, fusionnerTextes } = await import('@backend/services/dao-import.service');
+    expect(compterImages({ kids: [{ type: 'paragraph' }, { type: 'image' }, { type: 'table', rows: [{ cells: [{ type: 'picture' }] }] }] })).toBe(2);
+    expect(compterImages(null)).toBe(0);
+    expect(fusionnerTextes('Autorité contractante\nCommune de Boussouma', 'Commune de  Boussouma\nCamion benne 8 m3\nab')).toBe('Autorité contractante\nCommune de Boussouma\n\nCamion benne 8 m3');
+    expect(fusionnerTextes('A long texte', 'A long texte')).toBe('A long texte');
+  });
+});
+
+describe('Étape 2 · Chapitres du DQE à l’import', () => {
+  it('titre fusionné, sous-chapitre numéroté, note ignorée, chapitre complété par « SOUS TOTAL IV »', () => {
+    const t = { rows: [
+      ['N°', 'Désignation', 'Unité', 'Quantité'], ['I-TERRASSEMENT', 'I-TERRASSEMENT', 'I-TERRASSEMENT', 'I-TERRASSEMENT'],
+      ['I.1', 'Installation du chantier', 'Ens', 'ff'], ['SOUS TOTAL I', 'SOUS TOTAL I', 'SOUS TOTAL I', 'SOUS TOTAL I'],
+      ['Fourniture et pose y compris sujétions', 'Fourniture et pose y compris sujétions', 'Fourniture et pose y compris sujétions', 'Fourniture et pose y compris sujétions'],
+      ['4.1', 'Tôle bac pré laqué', 'm²', '120'], ['SOUS TOTAL IV', 'SOUS TOTAL IV', 'SOUS TOTAL IV', 'SOUS TOTAL IV'],
+      ['VII', 'Électricité', '', ''], ['7.1', 'Réseau électrique', '', ''], ['7.1.1', 'Gaines et fileries courant fort', 'Ens', '1'],
+      ['Sous-total VII-1', '', '', ''], ['7.2', 'Appareillages', '', ''], ['7.2.1', 'Luminaire LED 2x36W apparent', 'U', '7'],
+      ['V-MENUISERIE', 'V-MENUISERIE', 'V-MENUISERIE', 'V-MENUISERIE'], ['Fourniture et pose y compris sujétions', 'Fourniture et pose y compris sujétions', '', ''],
+      ['5.1', 'Porte métallique vitrée', 'U', '4'], ['TOTAL GENERAL HORS TVA', '', '', '12'],
+    ].map((r) => ({ cells: r.map((content) => ({ content })) })) };
+    expect(lignesDuTableau(t as never)!.map((x) => [x.numero, x.chapitre ?? null, x.sousChapitre ?? null])).toEqual([
+      ['I.1', 'I-TERRASSEMENT', null],
+      ['4.1', 'IV · Fourniture et pose y compris sujétions', null],
+      ['7.1.1', 'VII · Électricité', '7.1 · Réseau électrique'],
+      ['7.2.1', 'VII · Électricité', '7.2 · Appareillages'],
+      ['5.1', 'V-MENUISERIE', null],
+    ]);
+  });
+});

@@ -14,13 +14,14 @@ describe('Exécutable Windows', () => {
     expect(db).toContain('path.dirname(process.execPath)');
     expect(db).toContain("fs.mkdirSync(dossierData, { recursive: true })");
   });
-  it('navigateur ouvert seulement dans l’exécutable, sous Windows, après listen()', () => {
+  it('navigateur ouvert seulement dans l’exécutable, après listen()', () => {
     const s = lire('backend/src/server.ts');
-    expect(s).toMatch(/if \(DANS_EXECUTABLE && process\.platform === 'win32'[^)]*\) \{\s*exec\(`start "" "http:\/\/localhost:\$\{port\}"`\)/);
+    // Partie 21.2 · ouverture sans shell (rundll32, repli cmd /c start) : fiable aussi au double-clic
+    expect(s).toMatch(/if \(DANS_EXECUTABLE && process\.env\.GMP_SANS_NAVIGATEUR !== '1'\) ouvrirNavigateur\(`http:\/\/localhost:\$\{port\}`\)/);
     // 8080 pris par un autre programme : autre port ; exe déjà lancé depuis ce dossier : navigateur rouvert, base non rouverte
     expect(s).toContain('preparerExecutable');
     expect(s.indexOf('preparerExecutable()')).toBeLessThan(s.indexOf('await initDB()'));
-    expect(s.indexOf('await app.listen(')).toBeLessThan(s.lastIndexOf('exec(`start'));
+    expect(s.indexOf('await app.listen(')).toBeLessThan(s.lastIndexOf('ouvrirNavigateur(`http'));
   });
   it('script de construction : CommonJS, ressources PGlite, polices PDF, pages et JAR emballés, cible Windows', () => {
     const b = lire('scripts/build-exe.mjs');

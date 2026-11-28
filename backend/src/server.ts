@@ -3,12 +3,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
-import { initDB, dossierData, client } from '@backend/db/index';
+import { attendreAvantFermeture, bandeauDemarrage, estDoubleClic, garderFenetreOuverte, ouvrirNavigateur } from '@backend/lancement';
+import { initDB, dossierData, client, instanceDejaOuverte } from '@backend/db/index';
 import { leverVerrou, poserVerrou } from '@backend/db/verrou';
 import { authRoutes } from '@backend/routes/auth.routes';
 import { entrepriseRoutes } from '@backend/routes/entreprise.routes';
@@ -17,6 +17,8 @@ import { groupementsRoutes } from '@backend/routes/groupements.routes';
 import { daoImportRoutes } from '@backend/routes/dao-import.routes';
 import { donneesRequisesRoutes } from '@backend/routes/donnees-requises.routes';
 import { expertsRoutes } from '@backend/routes/experts.routes';
+import { checklistRoutes } from '@backend/routes/checklist.routes';
+import { referencesRoutes } from '@backend/routes/references.routes';
 import { pageGardeRoutes } from '@backend/routes/page-garde.routes';
 import { licenceRoutes, exigerLicence } from '@backend/routes/licence.routes';
 import { authentifier } from '@backend/middlewares/auth.middleware';
@@ -30,6 +32,12 @@ import { marchesRoutes } from '@backend/routes/marches.routes';
 
 // Partie 21.2 · Dans GestionMP.exe : port 8080, accès depuis ce poste seulement, navigateur ouvert au démarrage
 const DANS_EXECUTABLE = !!(process as { pkg?: unknown }).pkg;
+// Partie 21.2 · Double-clic sur GestionMP.exe : fenêtre gardée ouverte et toute erreur reste lisible
+const DOUBLE_CLIC = estDoubleClic(process.env, process.stdout.isTTY, DANS_EXECUTABLE);
+if (DOUBLE_CLIC) {
+  process.on('uncaughtException', (e) => attendreAvantFermeture(`GESTION_MP n'a pas pu démarrer : ${e.message}`));
+  process.on('unhandledRejection', (e) => attendreAvantFermeture(`GESTION_MP n'a pas pu démarrer : ${(e as Error)?.message ?? String(e)}`));
+}
 const PORT = Number(process.env.PORT ?? (DANS_EXECUTABLE ? 8080 : 3001));
 const app = Fastify({ logger: true });
 
@@ -78,6 +86,10 @@ await app.register(async (protege) => {
   await protege.register(donneesRequisesRoutes);
   await protege.register(expertsRoutes);
   await protege.register(pageGardeRoutes);
+  // Partie 8 et 10 · Marchés similaires et matériel
+  await protege.register(referencesRoutes);
+  // Étape 1 · Checklist du dossier et alertes de complétude
+  await protege.register(checklistRoutes);
 });
 
 // Contrôle de santé
@@ -131,16 +143,16 @@ function portLibre(port: number): Promise<boolean> {
  */
 async function preparerExecutable(): Promise<number | null> {
   const fichierPort = path.join(dossierData, 'port.txt');
-  try {
-    const { pid } = JSON.parse(fs.readFileSync(path.join(dossierData, 'serveur.lock'), 'utf8')) as { pid: number };
-    if (pid && pid !== process.pid) {
-      process.kill(pid, 0); // lève une erreur si le processus n'existe plus
-      const port = Number(fs.readFileSync(fichierPort, 'utf8').trim()) || PORT;
-      console.log(`GESTION_MP est déjà ouvert : http://localhost:${port}`);
-      if (process.platform === 'win32') exec(`start "" "http://localhost:${port}"`);
-      return null;
-    }
-  } catch { /* pas de verrou, ou processus terminé : démarrage normal */ }
+  // Partie 21.3 · Verrou pris dès l'ouverture du module de la base (db/index.ts), avant PGlite
+  if (instanceDejaOuverte) {
+    // Le premier exécutable peut être encore en train de démarrer : on attend son port (15 s au plus)
+    for (let i = 0; i < 30 && !fs.existsSync(fichierPort); i++) await new Promise((ok) => setTimeout(ok, 500));
+    const port = Number(fs.existsSync(fichierPort) ? fs.readFileSync(fichierPort, 'utf8').trim() : '') || PORT;
+    // Partie 21.2 · Double-clic répété : aucun crash, simple ouverture d'un onglet sur l'instance existante
+    console.log(`GESTION_MP est déjà en cours d'exécution. Ouverture du navigateur... (http://localhost:${port})`);
+    ouvrirNavigateur(`http://localhost:${port}`);
+    return null;
+  }
   for (let port = PORT; port < PORT + 20; port++) {
     if (await portLibre(port)) {
       if (port !== PORT) console.log(`Le port ${PORT} est utilisé par un autre programme : GESTION_MP utilise le port ${port}.`);
@@ -169,11 +181,16 @@ async function demarrer(): Promise<void> {
     poserVerrou();
     app.log.info(`Backend démarré sur http://localhost:${port}`);
     // Jamais en développement (pas d'onglet ouvert à chaque rechargement) ; GMP_SANS_NAVIGATEUR=1 pour le désactiver
-    if (DANS_EXECUTABLE && process.platform === 'win32' && process.env.GMP_SANS_NAVIGATEUR !== '1') {
-      exec(`start "" "http://localhost:${port}"`);
+    if (DANS_EXECUTABLE && process.env.GMP_SANS_NAVIGATEUR !== '1') ouvrirNavigateur(`http://localhost:${port}`);
+    // Partie 21.2 · Double-clic : message clair, fenêtre et processus maintenus ouverts
+    if (DOUBLE_CLIC) {
+      console.log(`\n${bandeauDemarrage(`http://localhost:${port}`)}\n`);
+      garderFenetreOuverte();
     }
   } catch (err) {
     app.log.error(err);
+    // Double-clic : l'erreur reste affichée au lieu d'une fenêtre qui se ferme aussitôt
+    if (DOUBLE_CLIC) return attendreAvantFermeture(`GESTION_MP n'a pas pu démarrer : ${(err as Error).message}`);
     process.exit(1);
   }
 }
@@ -192,5 +209,8 @@ async function arreter(signal: string): Promise<void> {
 }
 process.once('SIGINT', () => void arreter('SIGINT'));
 process.once('SIGTERM', () => void arreter('SIGTERM'));
+// Partie 21.3 · Fenêtre de l'exécutable fermée (croix) : Windows envoie SIGHUP, la base est fermée proprement
+// avant l'arrêt (un arrêt brutal pouvait laisser les index du catalogue incohérents)
+process.once('SIGHUP', () => void arreter('SIGHUP'));
 
 demarrer();

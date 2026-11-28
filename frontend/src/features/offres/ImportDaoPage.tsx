@@ -7,8 +7,9 @@ import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { nettoyerTexte } from '@domain/utils/texte';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
+import { OptionImagesOcr } from '@frontend/features/offres/OptionImagesOcr';
 import { ParametresLot } from '@frontend/features/offres/ParametresLot';
-import { analyserDao } from '@frontend/features/offres/dao.api';
+import { analyserDao as analyserDaoApi } from '@frontend/features/offres/dao.api';
 import { ErreurApi } from '@frontend/lib/http';
 import { ajouterLigne, creerMarche, getArticlesMercuriale } from '@frontend/features/marches/marches.api';
 import { compterPagesPdf, estimationOcr } from '@domain/utils/ocr';
@@ -46,7 +47,7 @@ function useProgression(etape: Etape | null, pages: number | null): number {
   return p;
 }
 
-type Ligne = { numero?: string; designation: string; unite: string; quantite: string; prix: string; articleId: string };
+type Ligne = { numero?: string; chapitre?: string; sousChapitre?: string; designation: string; unite: string; quantite: string; prix: string; articleId: string };
 
 /** Article de la mercuriale le plus proche (mots communs avec la désignation), ou '' si aucun. */
 function rapprocher(designation: string, articles: ArticleMercuriale[]): string {
@@ -90,6 +91,9 @@ export function ImportDaoPage() {
     // Partie 6 · Lot retenu, enveloppe prévisionnelle, financement et choix des prix (mercuriale ou libres)
     lot: '', previsionnel: '', source: '', utiliserMercuriale: true });
   const [lotChoisi, setLotChoisi] = useState<number | null>(null);
+  // Priorité 3 · Lecture par OCR du texte des images d'un DAO natif (plus lent)
+  const [lireImages, setLireImages] = useState(false);
+  const analyserDao = (fichier: File, ocr: boolean) => analyserDaoApi(fichier, ocr, lireImages);
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [articles, setArticles] = useState<ArticleMercuriale[]>([]);
   const [creation, setCreation] = useState<string | null>(null);
@@ -164,6 +168,8 @@ export function ImportDaoPage() {
 
   const versLignes = (ls: ResultatAnalyseDao['tableaux'][number]['lignes']): Ligne[] => ls.map((l) => ({
     numero: l.numero ? nettoyerTexte(l.numero) : undefined,
+    // Étape 2 · Chapitre et sous-chapitre du DQE (sous-totaux du devis)
+    chapitre: l.chapitre ? nettoyerTexte(l.chapitre) : undefined, sousChapitre: l.sousChapitre ? nettoyerTexte(l.sousChapitre) : undefined,
     designation: nettoyerTexte(l.designation), unite: nettoyerTexte(l.unite), quantite: String(l.quantite), prix: '',
     articleId: rapprocher(nettoyerTexte(l.designation), articles),
   }));
@@ -207,6 +213,10 @@ export function ImportDaoPage() {
           epicentreExecution: f.epicentre, dateLimiteDepot: `${f.dateLimite}T${f.heure || '09:00'}`, montantCautionExige: nombre(f.caution),
           utiliserMercuriale: f.utiliserMercuriale, lot: f.lot.trim() || undefined, sourceFinancement: f.source.trim() || undefined,
           ...(nombre(f.previsionnel) > 0 ? { montantPrevisionnelHT: nombre(f.previsionnel) } : {}),
+          // Partie 10 · Tableaux sans unité (hors DQE des lots) : matériel minimum exigé par le DAO
+          materielExige: (resultat?.tableaux ?? [])
+            .filter((t, i) => !(resultat?.metadonnees.lots ?? []).some((l) => l.tableau === i) && t.lignes.every((l) => !l.unite))
+            .flatMap((t) => t.lignes).map((l) => ({ designation: nettoyerTexte(l.designation), quantite: l.quantite })),
         });
         id = m.id;
         setMarcheCree(m.id);
@@ -218,6 +228,7 @@ export function ImportDaoPage() {
             ...(l.articleId && f.utiliserMercuriale ? { mercurialeArticleId: Number(l.articleId) } : { designation: l.designation.trim() }),
             quantite: nombre(l.quantite), prixUnitaireHT: nombre(l.prix),
             ...(l.numero ? { numItem: l.numero } : {}), ...(l.unite ? { unite: l.unite } : {}),
+            ...(l.chapitre ? { chapitre: l.chapitre } : {}), ...(l.sousChapitre ? { sousChapitre: l.sousChapitre } : {}),
           });
         } catch (err) {
           // Le marché existe déjà : on l'indique, les lignes restantes se complètent sur sa page
@@ -269,6 +280,8 @@ export function ImportDaoPage() {
             <p className="text-xs text-tk-muted">DAO Word (.docx) ou PDF natif : quelques secondes. DAO scanné : lu par OCR (module installé avec GESTION_MP.bat, option 3).</p></>
         )}
       </div>
+
+      <OptionImagesOcr valeur={lireImages} onChange={setLireImages} />
 
       {erreurAnalyse != null && <ErreurChargement erreur={erreurAnalyse} />}
 

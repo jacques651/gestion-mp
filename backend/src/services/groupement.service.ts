@@ -39,6 +39,8 @@ export async function creerGroupement(marcheId: number, mandataireId: number, ty
   const marche = await marcheDe(marcheId, mandataireId);
   if (!marche) throw new ErreurGroupement('Marché introuvable.', 404);
   const [mandataire] = await db.select().from(entreprises).where(eq(entreprises.id, mandataireId));
+  // Inscription simplifiée : l'IFU du mandataire doit être saisi avant de constituer un groupement
+  if (!mandataire.ifu) throw new ErreurGroupement('Renseignez d’abord l’IFU de votre entreprise dans « Mon entreprise ».', 400);
   const erreurs = validerGroupement(type, membres, mandataire.ifu);
   if (erreurs.length) throw new ErreurGroupement(`Groupement invalide : ${erreurs.join(', ')}.`, 400);
   const [existant] = await db.select({ id: groupements.id }).from(groupements).where(eq(groupements.marcheId, marcheId));
@@ -69,7 +71,7 @@ export async function getGroupement(groupementId: number): Promise<GroupementVue
   }).from(groupementMembres).innerJoin(entreprises, eq(groupementMembres.entrepriseId, entreprises.id))
     .where(eq(groupementMembres.groupementId, g.id)).orderBy(asc(groupementMembres.id));
   const membres: MembreGroupementVue[] = lignes.map((l) => ({
-    ...l, partTravaux: Number(l.partTravaux), chiffreAffairesMoyen: Number(l.chiffreAffairesMoyen), estMandataire: l.entrepriseId === g.mandataireId,
+    ...l, ifu: l.ifu ?? '', partTravaux: Number(l.partTravaux), chiffreAffairesMoyen: Number(l.chiffreAffairesMoyen), estMandataire: l.entrepriseId === g.mandataireId,
   }));
   return { id: g.id, marcheId: g.marcheId, type: g.type as TypeGroupement, mandataireId: g.mandataireId, membres, capacites: consolider(membres), creeLe: g.createdAt!.toISOString() };
 }

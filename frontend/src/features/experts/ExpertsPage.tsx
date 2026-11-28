@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { FileDown, GraduationCap, Loader2, Plus, Save, Trash2, UserRound } from 'lucide-react';
 import { validerExpert, type DiplomeExpert, type DonneesExpert, type Expert, type ExperienceExpert } from '@domain/entities';
+import { PiecesExpert } from '@frontend/features/experts/PiecesExpert';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Aide, Explication } from '@frontend/components/Aide';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
@@ -15,7 +16,7 @@ export const EXPERT_VIDE: DonneesExpert = {
   langues: 'Français', diplomes: [{ annee: '', diplome: '', etablissement: '' }], experiences: [{ periode: '', employeur: '', poste: '', missions: '' }], referencesTexte: '',
 };
 const versDonnees = (e: Expert): DonneesExpert => {
-  const { id: _id, entrepriseId: _e, ...d } = e; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { id: _id, entrepriseId: _e, aUnCv: _c, aUnDiplome: _d, alertes: _a, ...d } = e; // eslint-disable-line @typescript-eslint/no-unused-vars
   return d;
 };
 
@@ -139,6 +140,10 @@ export function ExpertsPage({ expertsInitiaux }: { expertsInitiaux?: Expert[] })
               <textarea rows={3} maxLength={4000} className={`${champ} mt-1`} value={f.referencesTexte} onChange={(e) => maj('referencesTexte', e.target.value)} />
             </label>
           </section>
+
+          {/* Partie 9 · Alertes d'années, diplôme en fin de CV, CV et diplôme téléversés */}
+          <PiecesExpert f={f} maj={maj} actuel={actuel} onErreur={(t) => setMessage({ ok: false, texte: t })}
+            onFichier={(e) => { setListe((l) => l?.map((x) => (x.id === e.id ? e : x)) ?? l); }} />
 
           {message && <p className={`text-sm ${message.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`}>{message.texte}</p>}
           <div className="flex flex-wrap gap-2">

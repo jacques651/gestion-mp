@@ -30,3 +30,17 @@ export function validerPageDeGarde(d: Partial<PageDeGarde>): string[] {
   if (d.avecLogo !== undefined && typeof d.avecLogo !== 'boolean') p.push('avecLogo booléen');
   return p;
 }
+
+/**
+ * Partie 4 · Modèle de page de garde inspiré du DAO AGRIDI :
+ * « RÉPONSE AU DOSSIER DE DEMANDE DE PRIX N°… » et « POUR LES TRAVAUX DE… ».
+ */
+export function modelePageDeGardeDao(m: { numeroDao: string; objetMarche: string }): { titre: string; sousTitre: string } {
+  const num = m.numeroDao.replace(/\s+/g, ' ').trim();
+  const ref = num.replace(/^(DPX|AOO|AOR|AOI|DAO)\s*/i, '');
+  const type = /^DPX/i.test(num) ? 'DE DEMANDE DE PRIX' : /^AOR/i.test(num) ? "D'APPEL D'OFFRES RESTREINT" : /^AOI/i.test(num) ? "D'APPEL D'OFFRES INTERNATIONAL" : "D'APPEL D'OFFRES";
+  const objet = m.objetMarche.replace(/\s+/g, ' ').trim().replace(/[.;]+$/, '');
+  const pluriel = /^(travaux|fournitures|prestations|services|[ée]tudes)\b/i.test(objet);
+  const sousTitre = /^pour\b/i.test(objet) ? objet : `POUR ${pluriel ? 'LES ' : ''}${objet}`;
+  return { titre: `RÉPONSE AU DOSSIER ${type} ${/^N°/i.test(ref) ? ref : `N°${ref}`}`.slice(0, 200), sousTitre: sousTitre.toUpperCase().slice(0, 600) };
+}

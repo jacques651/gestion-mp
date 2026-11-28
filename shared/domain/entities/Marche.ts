@@ -45,6 +45,8 @@ export interface NouveauMarcheData {
   montantPrevisionnelHT?: number;
   lot?: string;
   sourceFinancement?: string;
+  /** Partie 10 · Matériel exigé par le DAO (tableau « Nombre minimum requis »). */
+  materielExige?: { designation: string; quantite: number }[];
 }
 
 /** Partie 19.3 — Ligne du bordereau des prix d'un marché. */
@@ -58,6 +60,9 @@ export interface LigneOffreVue {
   prixUnitaireHT: number;
   totalHT: number;
   alerteMercuriale: 'CONFORME' | 'DEPASSEMENT' | 'OFFRE_BASSE' | 'HORS_MERCURIALE';
+  /** Étape 2 · Chapitre et sous-chapitre du DQE (null si la ligne n'en a pas). */
+  chapitre?: string | null;
+  sousChapitre?: string | null;
 }
 
 export interface NouvelleLigneData {
@@ -70,4 +75,7 @@ export interface NouvelleLigneData {
   /** Partie 6 · Numéro d'article et unité repris du DAO (« I.2 », « m² »). */
   numItem?: string;
   unite?: string;
+  /** Étape 2 · Chapitre et sous-chapitre du DQE. */
+  chapitre?: string;
+  sousChapitre?: string;
 }

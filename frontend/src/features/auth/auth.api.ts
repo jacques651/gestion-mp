@@ -17,7 +17,8 @@ export interface InscriptionData {
   email: string;
   motDePasse: string;
   entrepriseNom: string;
-  entrepriseIfu: string;
+  /** Facultatif : saisi plus tard dans « Mon entreprise ». */
+  entrepriseIfu?: string;
 }
 
 export function lireJeton(): string | null {

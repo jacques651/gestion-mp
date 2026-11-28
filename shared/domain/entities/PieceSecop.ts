@@ -15,7 +15,8 @@ export type StatutPiece = 'VALIDE' | 'EXPIRE_BIENTOT' | 'EXPIREE';
 export interface EntrepriseResume {
   id: number;
   raisonSociale: string;
-  ifu: string;
+  /** Null tant que l'IFU n'est pas saisi dans « Mon entreprise » (inscription simplifiée). */
+  ifu: string | null;
   rccm: string | null;
   regimeImposition: string;
   statutJeunePme: boolean;
@@ -28,6 +29,8 @@ export interface EntrepriseDetail extends EntrepriseResume {
   email: string | null;
   banqueCaution: string | null;
   qualiteSignataire: string | null;
+  /** Partie 4 · Texte d'en-tête personnalisé (slogan, agréments, coordonnées), sous le logo. */
+  enteteTexte?: string | null;
   /** Partie 5 · Logo importé dans « Mon entreprise » (en-tête de la lettre, page de garde) */
   aUnLogo?: boolean;
 }

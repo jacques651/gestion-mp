@@ -1,5 +1,4 @@
 // Partie 10 du manuel (Checklist) · Page de garde du dossier : réglages par marché et PDF (une page A4)
-import fs from 'node:fs';
 import { eq } from 'drizzle-orm';
 import PDFDocument from 'pdfkit';
 import { pageDeGardeParDefaut, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
@@ -8,7 +7,7 @@ import { db } from '@backend/db/index';
 import { pagesDeGarde } from '@backend/db/schema';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
-import { cheminLogo } from '@backend/services/logo.service';
+import { dessinerEntete, enteteEntreprise } from '@backend/services/entete.service';
 
 /** Réglages enregistrés, sinon valeurs par défaut ; null si le marché n'appartient pas à l'entreprise. */
 export async function lirePageDeGarde(marcheId: number, entrepriseId: number): Promise<PageDeGarde | null> {
@@ -32,7 +31,6 @@ export async function genererPageDeGarde(marcheId: number, entrepriseId: number,
   const entreprise = await getEntreprise(entrepriseId);
   if (!d || !reglages || !entreprise) return null;
   const m = d.marche;
-  const logo = reglages.avecLogo ? cheminLogo(entrepriseId) : null;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 60, bottom: 60, left: 60, right: 60 }, info: { Title: `Page de garde ${m.numeroDao}`, Author: entreprise.raisonSociale } });
     const morceaux: Buffer[] = [];
@@ -44,17 +42,19 @@ export async function genererPageDeGarde(marcheId: number, entrepriseId: number,
     const VERT = '#0f766e';
     // Cadre décoratif
     doc.rect(30, 30, doc.page.width - 60, doc.page.height - 60).lineWidth(2).strokeColor(VERT).stroke();
-    // Autorité contractante en haut
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('black').text(m.autoriteContractante.replace(/\s+/g, ' ').toUpperCase(), gauche, 70, { width: largeur, align: 'center' });
-    // Logo de l'entreprise
-    let y = doc.y + 30;
-    if (logo && fs.existsSync(logo)) {
-      try { doc.image(logo, gauche + largeur / 2 - 70, y, { fit: [140, 90], align: 'center' }); y += 105; } catch { /* image illisible : page sans logo */ }
-    }
+    // Partie 4 · En-tête personnalisé (logo + texte de l'entreprise) en haut de page
+    doc.y = 45;
+    dessinerEntete(doc, enteteEntreprise(entrepriseId, entreprise.raisonSociale, entreprise.enteteTexte, reglages.avecLogo), VERT);
+    // Autorité contractante
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('black').text(m.autoriteContractante.replace(/\s+/g, ' ').toUpperCase(), gauche, doc.y + 10, { width: largeur, align: 'center' });
     // Titre, référence, sous-titre (objet)
-    doc.font('Helvetica-Bold').fontSize(20).fillColor(VERT).text(reglages.titre, gauche, y + 20, { width: largeur, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(18).fillColor(VERT).text(reglages.titre, gauche, doc.y + 35, { width: largeur, align: 'center' });
     doc.moveDown(0.6).font('Helvetica').fontSize(12).fillColor('#334155').text(`Référence : ${m.numeroDao.replace(/\s+/g, ' ')}`, { width: largeur, align: 'center' });
-    if (reglages.sousTitre) doc.moveDown(1).font('Helvetica-Oblique').fontSize(13).fillColor('black').text(reglages.sousTitre, { width: largeur, align: 'center' });
+    if (reglages.sousTitre) doc.moveDown(1).font('Helvetica-Bold').fontSize(12.5).fillColor('black').text(reglages.sousTitre, { width: largeur, align: 'center' });
+    // Partie 4 · Lot et source de financement repris du DAO importé
+    doc.font('Helvetica').fontSize(11).fillColor('black');
+    if (m.lot) doc.moveDown(0.8).font('Helvetica-Bold').text(m.lot.replace(/\s+/g, ' ').toUpperCase(), { width: largeur, align: 'center' });
+    if (m.sourceFinancement) doc.moveDown(0.5).font('Helvetica').text(`Financement : ${m.sourceFinancement.replace(/\s+/g, ' ')}`, { width: largeur, align: 'center' });
     // Mention de l'enveloppe, encadrée
     const yMention = Math.max(doc.y + 50, 470);
     doc.rect(gauche + 60, yMention, largeur - 120, 54).fill(VERT);

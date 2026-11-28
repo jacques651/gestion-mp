@@ -4,6 +4,9 @@ export interface LigneDao {
   designation: string;
   unite: string;
   quantite: number;
+  /** Étape 2 · Chapitre (« I · Terrassements ») et sous-chapitre (« 7.1 · Réseau électrique ») repris du DQE du DAO. */
+  chapitre?: string;
+  sousChapitre?: string;
 }
 
 export interface MetadonneesDao {

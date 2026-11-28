@@ -9,7 +9,8 @@ export interface InscriptionData {
   email: string;
   motDePasse: string;
   entrepriseNom: string;
-  entrepriseIfu: string;
+  /** Facultatif : l'IFU peut être saisi plus tard dans « Mon entreprise ». */
+  entrepriseIfu?: string | null;
   regimeImposition?: string;
 }
 
@@ -31,7 +32,6 @@ export function validerInscription(d: Partial<InscriptionData>): string[] {
   if (!EMAIL.test(d.email?.trim() ?? '')) p.push('email invalide');
   if ((d.motDePasse ?? '').length < 8) p.push('mot de passe de 8 caractères minimum');
   if (!d.entrepriseNom?.trim()) p.push("nom de l'entreprise obligatoire");
-  if (!d.entrepriseIfu?.trim()) p.push("IFU de l'entreprise obligatoire");
   return p;
 }
 
@@ -46,7 +46,8 @@ export class ErreurMetier extends Error {
  */
 export async function inscrire(d: InscriptionData): Promise<UtilisateurPublic> {
   const email = d.email.trim().toLowerCase();
-  const ifu = d.entrepriseIfu.trim().toUpperCase();
+  // IFU facultatif : null si absent ou vide (plusieurs entreprises peuvent avoir un IFU NULL)
+  const ifu = d.entrepriseIfu?.trim().toUpperCase() || null;
   const hache = await hasherMotDePasse(d.motDePasse);
 
   return db.transaction(async (tx) => {
@@ -58,7 +59,7 @@ export async function inscrire(d: InscriptionData): Promise<UtilisateurPublic> {
     // Entreprise déjà présente avec cet IFU :
     // - si elle a déjà un compte → refus (on ne rejoint pas les données d'une autre entreprise) ;
     // - si elle n'a aucun compte (créée avant l'authentification) → rattachée à ce premier compte (migration).
-    let [e] = await tx.select().from(entreprises).where(eq(entreprises.ifu, ifu));
+    let [e] = ifu ? await tx.select().from(entreprises).where(eq(entreprises.ifu, ifu)) : [];
     if (e) {
       const [proprietaire] = await tx.select({ id: utilisateurs.id }).from(utilisateurs).where(eq(utilisateurs.entrepriseId, e.id));
       if (proprietaire) throw new ErreurMetier(`Une entreprise avec l'IFU ${ifu} est déjà inscrite. Demandez un accès à son administrateur.`, 409);

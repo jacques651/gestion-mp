@@ -4,9 +4,10 @@ import type { NouveauMarcheData, NouvelleLigneData, ParametresMarcheData } from 
 import { creerMarche, getMarcheById, majParametresMarche, validerParametres, tronquerChampsMarche, getMarches, validerMarche, verifierDossierMarche } from '@backend/services/marche.service';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import { genererLettreSoumission } from '@backend/services/pdf.service';
+import { genererBpuPdf, genererDqePdf } from '@backend/services/offre-financiere.service';
 import { enregistrerLettre, listerLettres } from '@backend/services/lettres-generees.service';
 import { genererDossierComplet } from '@backend/services/dossier.service';
-import { appliquerRabaisUniforme, ajouterLigne, listerLignes, marcheDeLEntreprise, supprimerLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
+import { appliquerRabaisUniforme, ajouterLigne, listerLignes, marcheDeLEntreprise, modifierLigne, supprimerLigne, validerModificationLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
 
 export async function marchesRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/marches', async (req) => getMarches(entrepriseCourante(req)));
@@ -75,6 +76,17 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send(await ajouterLigne(m.id, m.epicentre, d as NouvelleLigneData, m.utiliserMercuriale));
   });
 
+  // Partie 7 · DQE modifiable sur la page Détail marché
+  app.put<{ Params: { id: string; ligneId: string }; Body: Partial<NouvelleLigneData> }>('/api/marches/:id/lignes/:ligneId', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    const d = req.body ?? {};
+    const problemes = validerModificationLigne(d);
+    if (problemes.length) return reply.code(400).send({ erreur: `Ligne invalide : ${problemes.join(', ')}.` });
+    const l = await modifierLigne(m.id, Number(req.params.ligneId), d, m.utiliserMercuriale);
+    return l ?? reply.code(404).send({ erreur: 'Ligne introuvable.' });
+  });
+
   app.delete<{ Params: { id: string; ligneId: string } }>('/api/marches/:id/lignes/:ligneId', async (req, reply) => {
     const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
     if (!m || !(await supprimerLigne(m.id, Number(req.params.ligneId)))) return reply.code(404).send({ erreur: 'Ligne introuvable.' });
@@ -83,7 +95,7 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
 
   // --- Partie 5 : lettre de soumission du marché (PDF) ---
   // Les coordonnées, la banque et la qualité du signataire viennent de la fiche entreprise (Paramètres)
-  type QueryLettre = { validite?: string; lieu?: string; financementExterieur?: string; signataire?: string; qualite?: string };
+  type QueryLettre = { validite?: string; lieu?: string; financementExterieur?: string; signataire?: string; qualite?: string; modele?: string; rabais?: string; additifs?: string; date?: string };
   // Partie 5 · Options communes à la lettre et au dossier complet (longueurs bornées comme les colonnes)
   const optionsLettre = (req: { user?: { userId: number } }, q: QueryLettre) => ({
     utilisateurId: req.user!.userId,
@@ -92,7 +104,20 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     estFinancementExterieur: q.financementExterieur === '1',
     signataireNom: q.signataire?.slice(0, 100),
     qualiteSignataire: q.qualite?.slice(0, 100),
+    // Étape 2 · Modèle de lettre, rabais, additifs et date
+    modele: (['AUTO', 'MANUEL', 'DPX'].includes(q.modele ?? '') ? q.modele : 'AUTO') as 'AUTO' | 'MANUEL' | 'DPX',
+    rabais: q.rabais?.slice(0, 300), additifs: q.additifs?.slice(0, 100), date: q.date?.slice(0, 10),
   });
+
+  // Étape 2 · DQE et BPU au format des dossiers réels (PDF)
+  for (const [chemin, generer, nom] of [['dqe', genererDqePdf, 'DQE'], ['bpu', genererBpuPdf, 'BPU']] as const) {
+    app.get<{ Params: { id: string }; Querystring: QueryLettre }>(`/api/marches/:id/${chemin}.pdf`, async (req, reply) => {
+      const o = optionsLettre(req, req.query);
+      const r = await generer(Number(req.params.id), entrepriseCourante(req), { lieu: o.lieu, date: o.date, signataireNom: o.signataireNom, qualiteSignataire: o.qualiteSignataire, estFinancementExterieur: o.estFinancementExterieur });
+      if (!r.ok) return reply.code(r.statut).send({ erreur: r.erreur });
+      return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${nom}-${req.params.id}.pdf"`).send(r.pdf);
+    });
+  }
   app.get<{ Params: { id: string }; Querystring: QueryLettre }>('/api/marches/:id/lettre-soumission', async (req, reply) => {
     const q = req.query;
     const o = optionsLettre(req, q);

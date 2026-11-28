@@ -12,7 +12,7 @@ export interface DonneesLettrePartie5 {
     adresse: string | null;
     telephone: string | null;
     email: string | null;
-    ifu: string;
+    ifu: string | null; // null tant que non saisi (inscription simplifiée)
     banqueCaution: string | null;
     qualiteSignataire: string | null;
   };

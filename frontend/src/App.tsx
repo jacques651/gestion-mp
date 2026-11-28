@@ -19,6 +19,8 @@ import { LettresPage } from '@frontend/features/lettres/LettresPage';
 import { LettreMarchePage } from '@frontend/features/lettres/LettreMarchePage';
 import { PiecesSecopPage } from '@frontend/features/secop/PiecesSecopPage';
 import { MarchesPage } from '@frontend/features/marches/MarchesPage';
+import { MarchesSimilairesPage } from '@frontend/features/references/MarchesSimilairesPage';
+import { MaterielPage } from '@frontend/features/references/MaterielPage';
 import { CreateMarchePage } from '@frontend/features/offres/CreateMarchePage';
 import { ImportDaoPage } from '@frontend/features/offres/ImportDaoPage';
 import { MarcheDetailPage } from '@frontend/features/offres/MarcheDetailPage';
@@ -39,6 +41,8 @@ const TITRES: Record<string, string> = {
   '/lettres': 'Lettre de Soumission',
   '/secop': 'Dossier Administratif (SECOP)',
   '/marches': 'Soumissions',
+  '/marches-similaires': 'Marchés similaires',
+  '/materiel': 'Matériel',
   '/marches/nouveau': 'Nouveau marché',
   '/marches/importer': 'Importer un DAO',
   '/parametres/entreprise': 'Mon entreprise',
@@ -68,6 +72,9 @@ function Coquille() {
             <Route path="/lettres" element={<LettresPage />} />
             <Route path="/secop" element={<PiecesSecopPage />} />
             <Route path="/marches" element={<MarchesPage />} />
+            {/* Partie 8 et 10 · Références de l'entreprise */}
+            <Route path="/marches-similaires" element={<MarchesSimilairesPage />} />
+            <Route path="/materiel" element={<MaterielPage />} />
             <Route path="/marches/nouveau" element={<CreateMarchePage />} />
             <Route path="/marches/importer" element={<ImportDaoPage />} />
             <Route path="/marches/:id" element={<MarcheDetailPage />} />

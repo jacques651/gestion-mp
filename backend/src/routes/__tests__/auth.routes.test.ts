@@ -40,7 +40,7 @@ afterAll(async () => {
 });
 
 const compte = (n: string) => ({
-  nom: `Utilisateur ${n}`, email: `${n}@exemple.bf`, motDePasse: 'MotDePasse123', entrepriseNom: `ENTREPRISE ${n}`, entrepriseIfu: `IFU${n}`,
+  nom: `Utilisateur ${n}`, email: `${n}@exemple.bf`, motDePasse: 'MotDePasse123', entrepriseNom: `ENTREPRISE ${n}`,
 });
 const connexion = async (n: string) =>
   (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: `${n}@exemple.bf`, motDePasse: 'MotDePasse123' } })).json().token as string;
@@ -53,12 +53,28 @@ describe('/api/auth', () => {
     expect(rep.json()).toMatchObject({ email: 'a@exemple.bf', role: 'ADMIN', entrepriseNom: 'ENTREPRISE a' });
     expect(rep.json()).not.toHaveProperty('motDePasseHache');
 
-    const b = await app.inject({ method: 'POST', url: '/api/auth/register', payload: compte('b') });
+    // IFU fourni (facultatif) : enregistré en majuscules
+    const b = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { ...compte('b'), entrepriseIfu: 'ifub' } });
     expect(b.json().role).toBe('SOUMISSIONNAIRE');
   });
 
+  it('register sans IFU : entreprise créée avec ifu = null, plusieurs fois sans conflit UNIQUE', async () => {
+    const { db } = await import('@backend/db/index');
+    const { entreprises } = await import('@backend/db/schema');
+    const { eq } = await import('drizzle-orm');
+    for (const n of ['s1', 's2']) {
+      const rep = await app.inject({ method: 'POST', url: '/api/auth/register', payload: compte(n) });
+      expect(rep.statusCode).toBe(201);
+      const [e] = await db.select().from(entreprises).where(eq(entreprises.id, rep.json().entrepriseId));
+      expect(e.ifu).toBeNull();
+    }
+    // IFU vide : traité comme absent
+    const vide = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { ...compte('s3'), entrepriseIfu: '  ' } });
+    expect(vide.statusCode).toBe(201);
+  });
+
   it("register : refuse un IFU déjà rattaché à un compte", async () => {
-    const rep = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { ...compte('z'), entrepriseIfu: 'IFUa' } });
+    const rep = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { ...compte('z'), entrepriseIfu: 'IFUB' } });
     expect(rep.statusCode).toBe(409);
   });
 
@@ -169,5 +185,17 @@ describe('routes protégées', () => {
     expect((await app.inject({ method: 'GET', url: `/api/marches/${m.json().id}/verifier-dossier`, headers: auth(tb) })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: `/api/entreprises/${ea.id}/pieces`, headers: auth(tb) })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: `/api/entreprises/${ea.id}/pieces`, headers: auth(ta) })).statusCode).toBe(200);
+  });
+});
+
+describe('Inscription simplifiée (IFU facultatif)', () => {
+  it('validation : aucun IFU exigé ; formulaire sans champ IFU', async () => {
+    const { validerInscription } = await import('@backend/services/auth.service');
+    expect(validerInscription({ nom: 'A', email: 'a@b.bf', motDePasse: '12345678', entrepriseNom: 'X' })).toEqual([]);
+    const fs2 = await import('node:fs');
+    const source = fs2.readFileSync(new URL('../../../../frontend/src/features/auth/RegisterPage.tsx', import.meta.url), 'utf8');
+    expect(source).not.toContain("'entrepriseIfu'");
+    const page = fs2.readFileSync(new URL('../../../../frontend/src/features/parametres/EntreprisePage.tsx', import.meta.url), 'utf8');
+    expect(page).toContain('Saisissez votre IFU ici. Il est obligatoire pour générer la lettre de soumission.');
   });
 });

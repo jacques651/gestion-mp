@@ -11,7 +11,8 @@ export const majEntreprise = (d: Partial<EntrepriseDetail>) =>
 /** Champs utilisés par la lettre de soumission (Partie 5) encore vides. */
 export function champsLettreManquants(e: EntrepriseDetail): string[] {
   const manquants: [keyof EntrepriseDetail, string][] = [
-    ['adresse', 'adresse'], ['telephone', 'téléphone'], ['email', 'email'],
+    // Inscription simplifiée : l'IFU peut manquer, il est requis pour la lettre
+    ['ifu', 'IFU'], ['adresse', 'adresse'], ['telephone', 'téléphone'], ['email', 'email'],
     ['banqueCaution', 'banque / assurance de la caution'], ['qualiteSignataire', 'qualité du signataire'],
   ];
   return manquants.filter(([k]) => !String(e[k] ?? '').trim()).map(([, libelle]) => libelle);

@@ -7,6 +7,24 @@ New-Item -ItemType Directory -Force -Path $Livraison | Out-Null
 Copy-Item (Join-Path $Projet 'GestionMP.exe') (Join-Path $Livraison 'GestionMP.exe') -Force
 Write-Host '    GestionMP.exe copie.'
 
+# Priorite 3 · Module OCR a cote de l'executable : Installer_OCR.bat lance scripts\installer-ocr.ps1
+# (serveur local 127.0.0.1:5002, relance a chaque ouverture de session). L'exe l'utilise automatiquement.
+New-Item -ItemType Directory -Force -Path (Join-Path $Livraison 'scripts\ocr') | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'installer-ocr.ps1') (Join-Path $Livraison 'scripts\installer-ocr.ps1') -Force
+Copy-Item (Join-Path $PSScriptRoot 'ocr\echantillon-scan.pdf') (Join-Path $Livraison 'scripts\ocr') -Force -ErrorAction SilentlyContinue
+$bat = @(
+  '@echo off',
+  'rem Priorite 3 : installation du module OCR (DAO scannes et images des DAO), une seule fois',
+  'title GESTION_MP - Installation OCR',
+  'cd /d "%~dp0"',
+  'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\installer-ocr.ps1" -DemarrageAuto',
+  'echo.',
+  'echo Termine. Appuyez sur une touche.',
+  'pause >nul'
+)
+Set-Content -Path (Join-Path $Livraison 'Installer_OCR.bat') -Value $bat -Encoding ASCII
+Write-Host '    Installer_OCR.bat ajoute (module OCR facultatif).'
+
 if (Test-Path (Join-Path $Livraison 'runtime\java\bin\java.exe')) { Write-Host '    Java portable deja present.'; exit 0 }
 # Seule une archive vérifiée (empreinte .sha256 à côté, écrite par Preparer_Kit_Portable.ps1) est utilisée :
 # un téléchargement interrompu ne doit jamais être décompressé.

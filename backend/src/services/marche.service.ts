@@ -102,6 +102,9 @@ export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): P
     montantPrevisionnelHt: typeof d.montantPrevisionnelHT === 'number' && d.montantPrevisionnelHT > 0 ? String(d.montantPrevisionnelHT) : null,
     lot: d.lot?.trim().slice(0, 255) || null,
     sourceFinancement: d.sourceFinancement?.trim().slice(0, 255) || null,
+    materielExige: JSON.stringify(Array.isArray(d.materielExige)
+      ? d.materielExige.map((e) => ({ designation: String(e?.designation ?? '').trim().slice(0, 255), quantite: Math.max(1, Math.round(Number(e?.quantite) || 1)) })).filter((e) => e.designation).slice(0, 50)
+      : []),
   }).returning({ id: marches.id });
   return (await getMarcheById(cree.id, entrepriseId))!.marche;
 }

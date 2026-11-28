@@ -1,4 +1,5 @@
 // Partie 25 · Tableau de bord (point d'arrivée après connexion)
+import { AlertesDossiers } from '@frontend/features/dossier/AlertesDossiers';
 import { useEffect, useState } from 'react';
 import type { MarcheVue } from '@domain/entities';
 import { nettoyerTexte } from '@domain/utils/texte';
@@ -122,6 +123,9 @@ export function DashboardPage() {
           description={user?.entrepriseNom ? `${user.entrepriseNom} · ${user.role === 'ADMIN' ? 'Administrateur' : 'Soumissionnaire'}` : 'Tableau de bord'}
           icone={<LayoutDashboard className="h-5 w-5" />} />
       </div>
+
+      {/* Étape 1 · Dossiers incomplets à déposer bientôt */}
+      <AlertesDossiers />
 
       <div className="flex flex-wrap justify-end gap-2">
         <Link to="/marches/importer"
