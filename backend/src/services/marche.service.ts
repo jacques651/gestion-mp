@@ -7,6 +7,7 @@ import { verifierDossier, type VerificationDossier } from '@domain/rules/secop.r
 import { listerPieces } from '@backend/services/secop.service';
 import { cheminFichier } from '@backend/services/fichiers.service';
 import { dateReference } from '@domain/utils/texte';
+import { NATURES_MARCHE, TYPES_PROCEDURE } from '@domain/rules/procedure.rules';
 
 const colonnes = {
   id: marches.id,
@@ -27,6 +28,7 @@ const colonnes = {
   coefOabBas: marches.coefOabBas,
   coefOabHaut: marches.coefOabHaut,
   delaiExecutionJours: marches.delaiExecutionJours,
+  typeProcedure: marches.typeProcedure, procedureAutre: marches.procedureAutre, natureMarche: marches.natureMarche,
   daoNomOrigine: marches.daoNomOrigine,
 };
 
@@ -83,6 +85,7 @@ export function validerMarche(d: Partial<NouveauMarcheData>, maintenant = new Da
     const v = d[k];
     if (typeof v === 'string' && v.trim().length > max) p.push(`${k} trop long (${max} caractères maximum)`);
   }
+  p.push(...validerProjet(d));
   // Date limite facultative : contrôlée seulement si elle est saisie
   if (d.dateLimiteDepot) {
     const date = new Date(String(d.dateLimiteDepot));
@@ -112,6 +115,7 @@ export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): P
     // Archives · DAO d'origine, seulement s'il appartient bien aux fichiers de l'entreprise
     daoFichier: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? d.fichierDao : null,
     daoNomOrigine: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? (d.nomFichierDao?.slice(0, 150) || 'DAO') : null,
+    ...champsProjet(d),
     delaiExecutionJours: Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours! > 0 && d.delaiExecutionJours! <= 3650 ? d.delaiExecutionJours : null,
     materielExige: JSON.stringify(Array.isArray(d.materielExige)
       ? d.materielExige.map((e) => ({ designation: String(e?.designation ?? '').trim().slice(0, 255), quantite: Math.max(1, Math.round(Number(e?.quantite) || 1)) })).filter((e) => e.designation).slice(0, 50)
@@ -160,6 +164,7 @@ export function validerParametres(d: ParametresMarcheData): string[] {
     const v = d[k];
     if (v !== undefined && !(typeof v === 'number' && v >= 0.5 && v <= 1.5)) p.push(`${k} doit être compris entre 0,5 et 1,5`);
   }
+  p.push(...validerProjet(d));
   if (d.dateLimiteDepot != null && Number.isNaN(new Date(String(d.dateLimiteDepot)).getTime())) p.push('date limite de dépôt invalide');
   if (d.delaiExecutionJours != null && !(Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours > 0 && d.delaiExecutionJours <= 3650)) p.push('délai d’exécution entre 1 et 3650 jours');
   if (typeof d.coefOabBas === 'number' && typeof d.coefOabHaut === 'number' && d.coefOabBas >= d.coefOabHaut) p.push('le coefficient bas doit être inférieur au coefficient haut');
@@ -174,10 +179,33 @@ export async function majParametresMarche(id: number, entrepriseId: number, d: P
   if (d.coefOabBas !== undefined) maj.coefOabBas = String(d.coefOabBas);
   if (d.coefOabHaut !== undefined) maj.coefOabHaut = String(d.coefOabHaut);
   if (d.delaiExecutionJours !== undefined) maj.delaiExecutionJours = d.delaiExecutionJours;
+  Object.assign(maj, champsProjet(d));
   if (d.dateLimiteDepot !== undefined) maj.dateLimiteDepot = d.dateLimiteDepot ? new Date(d.dateLimiteDepot) : null;
   if (Object.keys(maj).length) {
     const r = await db.update(marches).set(maj).where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id });
     if (!r.length) return null;
   }
   return (await getMarcheById(id, entrepriseId))?.marche ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Projet · type de procédure et nature du marché (facultatifs)
+// ---------------------------------------------------------------------------------------------
+type ChampsProjet = { typeProcedure?: string | null; procedureAutre?: string | null; natureMarche?: string | null };
+
+function validerProjet(d: ChampsProjet): string[] {
+  const p: string[] = [];
+  if (d.typeProcedure != null && d.typeProcedure !== '' && !(TYPES_PROCEDURE as readonly string[]).includes(d.typeProcedure)) p.push('type de procédure inconnu');
+  if (d.natureMarche != null && d.natureMarche !== '' && !(NATURES_MARCHE as string[]).includes(d.natureMarche)) p.push('nature du marché inconnue');
+  if (typeof d.procedureAutre === 'string' && d.procedureAutre.trim().length > 100) p.push('nom de la procédure trop long (100 caractères maximum)');
+  return p;
+}
+
+/** Champs à enregistrer (seulement ceux fournis ; vide ou null efface). */
+function champsProjet(d: ChampsProjet): Partial<typeof marches.$inferInsert> {
+  const r: Partial<typeof marches.$inferInsert> = {};
+  if (d.typeProcedure !== undefined) r.typeProcedure = d.typeProcedure || null;
+  if (d.typeProcedure !== undefined || d.procedureAutre !== undefined) r.procedureAutre = d.typeProcedure === 'AUTRE' || (d.typeProcedure === undefined && d.procedureAutre) ? d.procedureAutre?.trim() || null : null;
+  if (d.natureMarche !== undefined) r.natureMarche = d.natureMarche || null;
+  return r;
 }

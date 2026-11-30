@@ -3,7 +3,8 @@ import { dateReference } from '@domain/utils/texte';
 import fs from 'node:fs';
 import { and, count, eq, isNull, or } from 'drizzle-orm';
 import { db } from '@backend/db/index';
-import { lignesOffreFinanciere, marches, piecesDossier } from '@backend/db/schema';
+import { groupements, lignesOffreFinanciere, marches, piecesDossier } from '@backend/db/schema';
+import { natureEffective, type ContexteProjet, type TypeProcedure } from '@domain/rules/procedure.rules';
 import { evaluerDossier, PIECES_DOSSIER, type ChecklistDossier, type CompletudeMarche, type SaisiePiece } from '@domain/rules/dossier.rules';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
@@ -44,7 +45,14 @@ export async function checklistMarche(marcheId: number, entrepriseId: number): P
     },
     references: (await listerSimilaires(entrepriseId)).length,
     saisies,
+    contexte: await contexteProjet(marcheId, detail.marche),
   });
+}
+
+/** Projet · type de procédure, nature (choisie ou déduite de l'objet) et groupement du marché. */
+export async function contexteProjet(marcheId: number, m: { typeProcedure?: string | null; natureMarche?: string | null; objetMarche: string }): Promise<ContexteProjet> {
+  const [g] = await db.select({ id: groupements.id }).from(groupements).where(eq(groupements.marcheId, marcheId)).limit(1);
+  return { procedure: (m.typeProcedure as TypeProcedure | null) ?? null, nature: natureEffective(m.natureMarche, m.objetMarche), groupement: !!g };
 }
 
 /** Complétude de tous les marchés de l'entreprise (page Soumissions, tableau de bord). */

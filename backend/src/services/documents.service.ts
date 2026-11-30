@@ -9,9 +9,16 @@ import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { listerLignes } from '@backend/services/lignes.service';
 import { donneesFormulaires, rendreFormulaires, type OptionsFormulaires } from '@backend/services/formulaires.service';
+import { construireDeterminationPrix, construireListeFournitures, construirePresentation, construireProforma } from '@domain/utils/documents-projet';
+import { montantsLettre } from '@domain/utils/lettrePartie5';
+import { listerExperts } from '@backend/services/experts.service';
+import { listerMateriels } from '@backend/services/references.service';
+import { genererAccordGroupement, getGroupementDuMarche } from '@backend/services/groupement.service';
 import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '@backend/services/entete.service';
 
-export const DOCUMENTS_GENERES = ['ENGAGEMENT_DEONTOLOGIE', 'PROCURATION', 'METHODOLOGIE', 'PLANNING'] as const;
+export const DOCUMENTS_GENERES = ['ENGAGEMENT_DEONTOLOGIE', 'PROCURATION', 'METHODOLOGIE', 'PLANNING',
+  // Projet · présentation, accord de groupement, détermination des prix, pro forma, liste des fournitures
+  'PRESENTATION', 'ACCORD_GROUPEMENT', 'DETERMINATION_PRIX', 'PROFORMA', 'LISTE_FOURNITURES'] as const;
 export type DocumentGenere = (typeof DOCUMENTS_GENERES)[number];
 
 /** Chapitres du DQE du marché (titre et montant), dans l'ordre. */
@@ -27,6 +34,23 @@ export async function genererDocumentPdf(marcheId: number, entrepriseId: number,
   const e = await getEntreprise(entrepriseId);
   const detail = await getMarcheById(marcheId, entrepriseId);
   if (!d || !e || !detail) return null;
+  const m = detail.marche;
+  if (code === 'ACCORD_GROUPEMENT') {
+    // Accord généré par le module Groupements ; null si le marché n'est pas en groupement
+    const g = await getGroupementDuMarche(marcheId, entrepriseId);
+    return g ? (await genererAccordGroupement(g.id, entrepriseId))?.pdf ?? null : null;
+  }
+  if (code === 'PRESENTATION') {
+    const moyens = { experts: (await listerExperts(entrepriseId)).length, materiels: (await listerMateriels(entrepriseId)).length };
+    return rendreFormulaires(entrepriseId, d, [construirePresentation(d, moyens)]);
+  }
+  if (code === 'DETERMINATION_PRIX' || code === 'PROFORMA' || code === 'LISTE_FOURNITURES') {
+    const lignes = await listerLignes(marcheId);
+    const f = code === 'DETERMINATION_PRIX' ? construireDeterminationPrix(d, lignes, { epicentre: m.epicentreExecution, utiliserMercuriale: m.utiliserMercuriale !== false })
+      : code === 'PROFORMA' ? construireProforma(d, lignes, montantsLettre(lignes.map((l) => l.totalHT), e.regimeImposition, false), `${m.id}/${d.date.slice(0, 4)}`)
+        : construireListeFournitures(d, lignes, m.delaiExecutionJours ?? null);
+    return rendreFormulaires(entrepriseId, d, [f]);
+  }
   const f = code === 'ENGAGEMENT_DEONTOLOGIE' ? construireEngagement(d)
     : code === 'PROCURATION' ? construireProcuration({ ...d, mandataireNom: e.mandataireNom, mandataireQualite: e.mandataireQualite })
       : construireMethodologie({ ...d, chapitres: (await chapitresDuMarche(marcheId)).map((c) => c.titre), delaiJours: detail.marche.delaiExecutionJours ?? null });

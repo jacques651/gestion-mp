@@ -88,6 +88,10 @@ export const marches = pgTable('marches', {
   materielExige: text('materiel_exige').notNull().default('[]'),
   // Planning · Délai d'exécution du marché (jours), repris du DAO ou saisi
   delaiExecutionJours: integer('delai_execution_jours'),
+  // Projet · type de procédure et nature du marché
+  typeProcedure: varchar('type_procedure', { length: 10 }),
+  procedureAutre: varchar('procedure_autre', { length: 100 }),
+  natureMarche: varchar('nature_marche', { length: 20 }),
   // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom
   daoFichier: varchar('dao_fichier', { length: 100 }),
   daoNomOrigine: varchar('dao_nom_origine', { length: 150 }),

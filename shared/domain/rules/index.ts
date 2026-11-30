@@ -14,3 +14,4 @@ export * from './materiel.rules';
 export * from './cv.rules';
 export * from './dossier.rules';
 export * from './dqe.rules';
+export * from './procedure.rules';

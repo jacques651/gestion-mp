@@ -6,7 +6,7 @@ import { lireJson } from '@frontend/lib/http';
 type Offre = 'TECHNIQUE' | 'FINANCIERE';
 type Exemplaire = 'ORIGINAL' | 'COPIE';
 
-export function DossierFinal({ marcheId, lieu, onErreur }: { marcheId: number; lieu?: string; onErreur: (m: string) => void }) {
+export function DossierFinal({ marcheId, lieu, onErreur, sansOffreFinanciere = false }: { marcheId: number; lieu?: string; onErreur: (m: string) => void; sansOffreFinanciere?: boolean }) {
   const [enCours, setEnCours] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -39,7 +39,7 @@ export function DossierFinal({ marcheId, lieu, onErreur }: { marcheId: number; l
     <section aria-label="Dossier final" className="space-y-3 rounded-xl border border-tk-border bg-tk-card p-5">
       <h2 className="font-semibold">Dossier final (PDF à imprimer)</h2>
       <p className="text-xs text-tk-muted">Page de garde, sommaire, intercalaires, formulaires, CV, pièces jointes et offre financière, dans l’ordre du dossier papier. Une pièce manquante est remplacée par une page « PIÈCE À JOINDRE ».</p>
-      <div className="flex flex-wrap gap-2">{(['TECHNIQUE', 'FINANCIERE'] as const).flatMap((o) => (['ORIGINAL', 'COPIE'] as const).map((e) => bouton(o, e)))}</div>
+      <div className="flex flex-wrap gap-2">{/* Projet · une AMI n'a pas d'offre financière */}{(sansOffreFinanciere ? (['TECHNIQUE'] as const) : (['TECHNIQUE', 'FINANCIERE'] as const)).flatMap((o) => (['ORIGINAL', 'COPIE'] as const).map((e) => bouton(o, e)))}</div>
       {info && <p role="status" className="text-sm text-orange-700 dark:text-orange-300">{info}</p>}
     </section>
   );

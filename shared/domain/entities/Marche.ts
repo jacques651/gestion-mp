@@ -21,6 +21,10 @@ export interface MarcheVue {
   coefOabHaut: number;
   /** Planning · Délai d'exécution (jours), null si inconnu. */
   delaiExecutionJours?: number | null;
+  /** Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE), nom libre si « AUTRE », nature du marché */
+  typeProcedure?: string | null;
+  procedureAutre?: string | null;
+  natureMarche?: string | null;
   /** Archives · Nom du DAO d'origine conservé (null si aucun) */
   daoNomOrigine?: string | null;
 }
@@ -35,6 +39,10 @@ export interface ParametresMarcheData {
   coefOabBas?: number;
   coefOabHaut?: number;
   delaiExecutionJours?: number | null;
+  /** Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE), nom libre si « AUTRE », nature du marché */
+  typeProcedure?: string | null;
+  procedureAutre?: string | null;
+  natureMarche?: string | null;
   /** Date limite de dépôt, saisissable après la création (null : non connue). */
   dateLimiteDepot?: string | null;
 }
@@ -59,6 +67,10 @@ export interface NouveauMarcheData {
   materielExige?: { designation: string; quantite: number }[];
   /** Planning · Délai d'exécution (jours) repris du DAO. */
   delaiExecutionJours?: number;
+  /** Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE), nom libre si « AUTRE », nature du marché */
+  typeProcedure?: string | null;
+  procedureAutre?: string | null;
+  natureMarche?: string | null;
   /** Archives · Fichier DAO conservé à l'analyse (renvoyé par /api/dao/analyser) */
   fichierDao?: string;
   nomFichierDao?: string;

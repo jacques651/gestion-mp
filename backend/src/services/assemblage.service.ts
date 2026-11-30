@@ -21,7 +21,9 @@ import { cheminFichier } from '@backend/services/fichiers.service';
 import { cheminFichierPiece, listerPieces } from '@backend/services/secop.service';
 import { genererLettreSoumission, type OptionsLettre } from '@backend/services/pdf.service';
 import { genererBpuPdf, genererDqePdf } from '@backend/services/offre-financiere.service';
-import { genererDocumentPdf } from '@backend/services/documents.service';
+import { genererDocumentPdf, type DocumentGenere } from '@backend/services/documents.service';
+import { contexteProjet } from '@backend/services/checklist.service';
+import { pieceExigee } from '@domain/rules/procedure.rules';
 
 export type Offre = 'TECHNIQUE' | 'FINANCIERE';
 export type Exemplaire = 'ORIGINAL' | 'COPIE';
@@ -171,8 +173,35 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     return pdf ? { pdf } : { manque: codes.join(', ') };
   };
 
+  // Projet · pièces exigées selon le type de procédure, la nature du marché et le groupement
+  const contexte = await contexteProjet(marcheId, m);
+  const exigee = (code: string) => pieceExigee(code, contexte) && !nonExigee(code);
+  if (offre === 'FINANCIERE' && contexte.procedure === 'AMI') return { ok: false, statut: 400, erreur: 'Une manifestation d’intérêt (AMI) ne comporte pas d’offre financière.' };
+  /** Document généré, ou le fichier de l'entreprise qui le remplace. */
+  const document = async (code: DocumentGenere, titre: string): Promise<Morceau> => {
+    const s = saisie(code);
+    const fichier = s?.statut === 'JOINTE' ? lireFichier(cheminFichier(entrepriseId, s.fichier)) : null;
+    if (fichier) return fichier;
+    const genere = await genererDocumentPdf(marcheId, entrepriseId, code, { lieu: o.lieu, date: o.date });
+    return genere ? { pdf: genere } : { manque: titre };
+  };
+  const ajouterDocument = async (code: DocumentGenere, titre: string) => { if (exigee(code)) sections.push({ titre, morceaux: [await document(code, titre)] }); };
+  const ajouterJointe = (code: string, titre: string, libelle: string) => { if (exigee(code)) sections.push({ titre, morceaux: [jointe(code, libelle)] }); };
+
   const sections: Section[] = [];
   if (offre === 'TECHNIQUE') {
+    // Ordre du schéma de l'offre technique
+    ajouterJointe('RECU_ACHAT', `REÇU D’ACHAT DU DOSSIER${suffixe}`, 'Reçu d’achat du DAO');
+    await ajouterDocument('PRESENTATION', 'PRÉSENTATION DE L’ENTREPRISE');
+    sections.push({ titre: `FORMULAIRE D’IDENTIFICATION DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', ...(exigee('PROVENANCE_MATERIAUX') ? ['PROVENANCE_MATERIAUX' as const] : [])])] });
+    await ajouterDocument('ACCORD_GROUPEMENT', 'ACCORD DE GROUPEMENT');
+    if (exigee('GARANTIE')) sections.push({ titre: `GARANTIE DE SOUMISSION${suffixe}`, morceaux: [await formulaires(['DECLARATION_GARANTIE']), jointe('GARANTIE', 'Garantie de soumission (caution ou déclaration signée)')] });
+    if (exigee('LETTRE_SOUMISSION')) {
+      const lettre = await genererLettreSoumission(marcheId, entrepriseId, o);
+      sections.push({ titre: 'LETTRE DE SOUMISSION', morceaux: [lettre.ok ? { pdf: lettre.pdf } : { manque: `Lettre de soumission (${lettre.erreur})` }] });
+    }
+    // Procuration : seulement si un mandataire signe à la place du gérant (ou si un fichier est joint)
+    if (entreprise.mandataireNom?.trim() || saisie('PROCURATION')?.statut === 'JOINTE') await ajouterDocument('PROCURATION', 'PROCURATION ÉCRITE');
     // Pièces administratives : la pièce SECOP la plus récente valable à la date limite, avec son fichier
     const pieces = await listerPieces(entrepriseId);
     const dateLimite = dateReference(m.dateLimiteDepot);
@@ -182,8 +211,20 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
       admin.push((p && lireFichier(await cheminFichierPiece(p.id, entrepriseId))) || { manque: LIBELLES_PIECE[t] });
     }
     sections.push({ titre: 'PIÈCES ADMINISTRATIVES', morceaux: admin });
-    sections.push({ titre: `GARANTIE DE SOUMISSION${suffixe}`, morceaux: [await formulaires(['DECLARATION_GARANTIE']), jointe('GARANTIE', 'Garantie de soumission (caution ou déclaration signée)')] });
-    sections.push({ titre: `FORMULAIRES DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'PROVENANCE_MATERIAUX', 'MARCHES_SIMILAIRES'])] });
+    await ajouterDocument('ENGAGEMENT_DEONTOLOGIE', 'ENGAGEMENT À RESPECTER LE CODE D’ÉTHIQUE');
+    ajouterJointe('FICHES_TECHNIQUES', 'FICHES TECHNIQUES', 'Fiches techniques des fournitures');
+    ajouterJointe('AUTORISATION_FABRICANT', 'AUTORISATION DU FABRICANT', 'Autorisation du fabricant');
+    await ajouterDocument('PLANNING', `PLANNING D’EXÉCUTION${suffixe}`);
+    await ajouterDocument('METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION');
+    if (exigee('MATERIEL')) {
+      const materiel: Morceau[] = [await formulaires(['MATERIEL'])];
+      for (const l of (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes ?? []) {
+        if (!l.materiel) continue;
+        if (!l.materiel.justificatifs.length) materiel.push({ manque: `Justificatif : ${l.materiel.designation}` });
+        for (const j of l.materiel.justificatifs) materiel.push(lireFichier(cheminFichier(entrepriseId, j.fichier)) || { manque: `Justificatif : ${l.materiel.designation}` });
+      }
+      sections.push({ titre: `MATÉRIELS${suffixe}`, morceaux: materiel });
+    }
     // Personnel : tableau, puis pour chaque expert son CV au modèle du DAO, son CV d'origine et son diplôme
     const personnel: Morceau[] = [await formulaires(['PERSONNEL'])];
     for (const x of await listerExperts(entrepriseId)) {
@@ -192,44 +233,22 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
       if (cv) personnel.push(cv);
       personnel.push(lireFichier(cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, 'diplome'))) || { manque: `Diplôme de ${x.nomComplet}` });
     }
-    sections.push({ titre: `PERSONNELS AFFECTÉS POUR LES TRAVAUX${suffixe}`, morceaux: personnel });
-    const materiel: Morceau[] = [await formulaires(['MATERIEL'])];
-    for (const l of (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes ?? []) {
-      if (!l.materiel) continue;
-      if (!l.materiel.justificatifs.length) materiel.push({ manque: `Justificatif : ${l.materiel.designation}` });
-      for (const j of l.materiel.justificatifs) materiel.push(lireFichier(cheminFichier(entrepriseId, j.fichier)) || { manque: `Justificatif : ${l.materiel.designation}` });
-    }
-    sections.push({ titre: `MATÉRIELS AFFECTÉS POUR LES TRAVAUX${suffixe}`, morceaux: materiel });
-    // Documents rédigés par l'entreprise : fichier joint s'il remplace le document, sinon document généré
-    for (const [code, titre] of [
-      ['METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION'], ['PLANNING', `PLANNING D’EXÉCUTION${suffixe}`],
-      ['ENGAGEMENT_DEONTOLOGIE', 'LETTRE D’ENGAGEMENT ET DE DÉONTOLOGIE'], ['PROCURATION', 'PROCURATION ÉCRITE'],
-    ] as const) {
-      if (nonExigee(code)) continue;
-      // Procuration : seulement si un mandataire signe à la place du gérant (ou si un fichier est joint)
-      if (code === 'PROCURATION' && !entreprise.mandataireNom?.trim() && saisie(code)?.statut !== 'JOINTE') continue;
-      const s = saisie(code);
-      const fichier = s?.statut === 'JOINTE' ? lireFichier(cheminFichier(entrepriseId, s.fichier)) : null;
-      const genere = fichier ? null : await genererDocumentPdf(marcheId, entrepriseId, code, { lieu: o.lieu, date: o.date });
-      sections.push({ titre, morceaux: [fichier ?? (genere ? { pdf: genere } : { manque: titre })] });
-    }
-    // Pièces délivrées par des tiers : toujours à joindre
-    for (const [code, titre, libelle] of [
-      ['CERTIFICAT_VISITE', 'CERTIFICAT DE VISITE DE SITE', 'Certificat de visite de site'], ['RECU_ACHAT', `REÇU D’ACHAT${suffixe}`, 'Reçu d’achat du DAO'], ['PLANS', 'PLANS', 'Plans'],
-    ] as const) {
-      if (!nonExigee(code)) sections.push({ titre, morceaux: [jointe(code, libelle)] });
-    }
+    sections.push({ titre: `PERSONNEL${suffixe}`, morceaux: personnel });
+    sections.push({ titre: 'MARCHÉS SIMILAIRES', morceaux: [await formulaires(['MARCHES_SIMILAIRES'])] });
+    ajouterJointe('CERTIFICAT_VISITE', 'CERTIFICAT DE VISITE DE SITE', 'Certificat de visite de site');
+    ajouterJointe('PLANS', 'PLANS', 'Plans');
   } else {
-    const lettre = await genererLettreSoumission(marcheId, entrepriseId, o);
-    if (!lettre.ok) return lettre;
     const options = { lieu: o.lieu, date: o.date, signataireNom: o.signataireNom ?? entreprise.signataireNom, qualiteSignataire: o.qualiteSignataire, estFinancementExterieur: o.estFinancementExterieur };
     const dqe = await genererDqePdf(marcheId, entrepriseId, options);
     const bpu = await genererBpuPdf(marcheId, entrepriseId, options);
     if (!dqe.ok) return dqe;
     if (!bpu.ok) return bpu;
-    sections.push({ titre: 'LETTRE DE SOUMISSION', morceaux: [{ pdf: lettre.pdf }] });
-    sections.push({ titre: 'DEVIS ESTIMATIF', morceaux: [{ pdf: dqe.pdf }] });
+    // Ordre du schéma de l'offre financière
+    await ajouterDocument('DETERMINATION_PRIX', 'DÉTERMINATION DES PRIX');
+    await ajouterDocument('PROFORMA', 'FACTURE PRO FORMA');
     sections.push({ titre: 'BORDEREAU DES PRIX UNITAIRES', morceaux: [{ pdf: bpu.pdf }] });
+    sections.push({ titre: 'BORDEREAU DES PRIX / DEVIS ESTIMATIF', morceaux: [{ pdf: dqe.pdf }] });
+    await ajouterDocument('LISTE_FOURNITURES', 'LISTE DES FOURNITURES ET CALENDRIER DE LIVRAISON');
   }
 
   // Page de garde avec mention de l'offre et tampon de l'exemplaire

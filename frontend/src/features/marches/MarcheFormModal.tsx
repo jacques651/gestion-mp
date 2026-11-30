@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { X, Loader2, Plus } from 'lucide-react';
 import { EPICENTRES, type EntrepriseResume, type MarcheVue } from '@domain/entities';
+import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
 import { creerMarche } from '@frontend/features/marches/marches.api';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
@@ -22,6 +23,7 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
     entrepriseId: entreprises[0]?.id ?? 0, numeroDao: '', autoriteContractante: '', objetMarche: '',
     epicentreExecution: EPICENTRES[0] as string, dateLimiteDepot: '', montantCautionExige: '',
   });
+  const [projet, setProjet] = useState(PROJET_VIDE);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const maj = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -35,7 +37,7 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
     if (!(caution > 0)) return setErreur('Le montant de la caution doit être positif.');
     setEnCours(true);
     try {
-      onCree(await creerMarche({ ...f, entrepriseId: Number(f.entrepriseId), montantCautionExige: caution }));
+      onCree(await creerMarche({ ...f, entrepriseId: Number(f.entrepriseId), montantCautionExige: caution, ...versApiProjet(projet) }));
     } catch (e) {
       setErreur((e as Error).message);
     } finally {
@@ -57,6 +59,8 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
             {entreprises.map((e) => <option key={e.id} value={e.id}>{e.raisonSociale} (IFU {e.ifu})</option>)}
           </select>
         </label>
+        {/* Projet · type de procédure et nature du marché */}
+        <ChampsProjet valeurs={projet} onChange={setProjet} className="sm:col-span-2" />
         <label className="text-sm text-tk-muted">Numéro du DAO
           <input required className={`${champ} mt-1`} placeholder="AOO N°2026-042" value={f.numeroDao} onChange={maj('numeroDao')} />
         </label>

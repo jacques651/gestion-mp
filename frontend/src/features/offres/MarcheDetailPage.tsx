@@ -11,6 +11,8 @@ import { TableauMaterielMarche } from '@frontend/features/references/TableauMate
 import { ArchivesMarche } from '@frontend/features/dossiers/ArchivesMarche';
 import { DossierFinal } from '@frontend/features/dossier/DossierFinal';
 import { FormulairesEntreprise } from '@frontend/features/dossier/FormulairesEntreprise';
+import { majParametresMarche } from '@frontend/features/marches/marches.api';
+import { ProjetMarche } from '@frontend/features/offres/ChampsProjet';
 import { ChecklistDossier } from '@frontend/features/dossier/ChecklistDossier';
 import { getChecklist } from '@frontend/features/dossier/checklist.api';
 import { LigneDqeEdition } from '@frontend/features/offres/LigneDqeEdition';
@@ -205,6 +207,8 @@ export function MarcheDetailPage() {
       <PageBanner titre={uneLigne(m.objetMarche)} description={`${uneLigne(m.numeroDao)} · ${uneLigne(m.autoriteContractante)}`} icone={<Briefcase className="h-5 w-5" />} />
       {/* Étape 1 · Complétude du dossier : statut de chaque pièce, mis à jour avec les données du marché */}
       <ChecklistDossier marcheId={id} version={detail} />
+      {/* Projet · type de procédure et nature du marché : fixent les pièces exigées */}
+      <ProjetMarche marche={m} enregistrer={async (d) => { const nm = await majParametresMarche(m.id, d); setDetail((x) => (x ? { ...x, marche: nm } : x)); }} />
       <BandeauPrix marche={m} totauxLignesHT={detail.lignes.map((l) => l.totalHT)} regimeImposition={regime} financementExterieur={financementExterieur}
         onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
       <div className="grid gap-3 sm:grid-cols-4">
@@ -411,7 +415,7 @@ export function MarcheDetailPage() {
       {/* Archives · Enregistrer le dossier monté avec tous ses éléments (DAO, offres, mercuriale, pièces, données) */}
       <ArchivesMarche marcheId={id} daoNomOrigine={m.daoNomOrigine} lieu={lieu} onErreur={setErreur} />
       {/* Étape 4 · Dossier final assemblé (ORIGINAL et COPIE) */}
-      <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} />
+      <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} sansOffreFinanciere={m.typeProcedure === 'AMI'} />
       {/* Étape 3 · Formulaires de l'entreprise sur papier en-tête */}
       <FormulairesEntreprise marcheId={id} onErreur={setErreur} />
       {/* Partie 10 · Matériel exigé par le DAO, rempli avec le parc de l'entreprise */}

@@ -276,6 +276,10 @@ const SCHEMA_SQL = `
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS comptes_bancaires VARCHAR(400);
     -- Documents générés : délai d'exécution (planning) et mandataire (procuration)
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS delai_execution_jours INTEGER;
+    -- Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE) et nature du marché
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS type_procedure VARCHAR(10);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS procedure_autre VARCHAR(100);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS nature_marche VARCHAR(20);
     -- Archives : DAO d'origine du marché et versions enregistrées du dossier monté
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS dao_fichier VARCHAR(100);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS dao_nom_origine VARCHAR(150);

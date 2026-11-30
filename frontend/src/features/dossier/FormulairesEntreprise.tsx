@@ -8,7 +8,9 @@ export const LIBELLES_FORMULAIRE: Record<CodeFormulaire, string> = {
   PLAN_CHARGE: 'Plan de charge', MARCHES_RESILIES: 'Marchés résiliés', LITIGES: 'Litiges', PROVENANCE_MATERIAUX: 'Provenance des matériaux', DECLARATION_GARANTIE: 'Déclaration de garantie', MATERIEL: 'Matériel proposé',
 };
 
-const DOCUMENTS: [string, string][] = [['METHODOLOGIE', 'Méthodologie d’exécution'], ['PLANNING', 'Planning d’exécution'], ['ENGAGEMENT_DEONTOLOGIE', 'Engagement de déontologie'], ['PROCURATION', 'Procuration écrite']];
+const DOCUMENTS: [string, string][] = [['METHODOLOGIE', 'Méthodologie d’exécution'], ['PLANNING', 'Planning d’exécution'], ['ENGAGEMENT_DEONTOLOGIE', 'Engagement de déontologie'], ['PROCURATION', 'Procuration écrite'],
+  // Projet · documents du schéma (offre technique et offre financière)
+  ['PRESENTATION', 'Présentation de l’entreprise'], ['DETERMINATION_PRIX', 'Détermination des prix'], ['PROFORMA', 'Facture pro forma'], ['LISTE_FOURNITURES', 'Liste des fournitures et livraison']];
 
 export function FormulairesEntreprise({ marcheId, onErreur }: { marcheId: number; onErreur: (m: string) => void }) {
   const telecharger = (code?: CodeFormulaire) =>

@@ -2,6 +2,7 @@
 // Structure tirée des dossiers AGRIDI : pages de garde, pièces administratives, garanties, formulaires,
 // personnel, matériel, pièces de l'entreprise, pièces externes, offre financière.
 import { LIBELLES_PIECE, TYPES_PIECE, type TypePiece } from '@domain/entities/PieceSecop';
+import { pieceExigee, type ContexteProjet } from '@domain/rules/procedure.rules';
 
 export type PartieDossier = 'GARDE' | 'ADMINISTRATIF' | 'GARANTIE' | 'FORMULAIRES' | 'PERSONNEL' | 'MATERIEL' | 'ENTREPRISE' | 'EXTERNES' | 'FINANCIERE';
 export const LIBELLES_PARTIE: Record<PartieDossier, string> = {
@@ -38,6 +39,10 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'MATERIEL', partie: 'MATERIEL', libelle: 'Matériel affecté (tableau du DAO)', nature: 'GENEREE', lien: '/materiel' },
   { code: 'MATERIEL_JUSTIFICATIFS', partie: 'MATERIEL', libelle: 'Justificatifs du matériel', nature: 'GENEREE', lien: '/materiel' },
   // Documents rédigés par l'entreprise : générés automatiquement, remplaçables par un fichier de l'entreprise
+  // Projet · pièces du schéma de l'offre technique (présentation, groupement, lettre de soumission)
+  { code: 'PRESENTATION', partie: 'ENTREPRISE', libelle: 'Présentation de l’entreprise', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
+  { code: 'ACCORD_GROUPEMENT', partie: 'ENTREPRISE', libelle: 'Accord de groupement', nature: 'GENEREE', remplacable: true },
+  { code: 'LETTRE_SOUMISSION', partie: 'ENTREPRISE', libelle: 'Lettre de soumission', nature: 'GENEREE' },
   { code: 'METHODOLOGIE', partie: 'ENTREPRISE', libelle: 'Méthodologie d’exécution', nature: 'GENEREE', remplacable: true },
   { code: 'PLANNING', partie: 'ENTREPRISE', libelle: 'Planning d’exécution', nature: 'GENEREE', remplacable: true },
   { code: 'PROCURATION', partie: 'ENTREPRISE', libelle: 'Procuration écrite du signataire', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
@@ -45,9 +50,14 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'CERTIFICAT_VISITE', partie: 'EXTERNES', libelle: 'Certificat de visite de site', nature: 'JOINTE', facultative: true },
   { code: 'RECU_ACHAT', partie: 'EXTERNES', libelle: 'Reçu d’achat du DAO', nature: 'JOINTE' },
   { code: 'PLANS', partie: 'EXTERNES', libelle: 'Plans', nature: 'JOINTE', facultative: true },
-  { code: 'LETTRE_SOUMISSION', partie: 'FINANCIERE', libelle: 'Lettre de soumission', nature: 'GENEREE' },
+  { code: 'FICHES_TECHNIQUES', partie: 'EXTERNES', libelle: 'Fiches techniques des fournitures', nature: 'JOINTE' },
+  { code: 'AUTORISATION_FABRICANT', partie: 'EXTERNES', libelle: 'Autorisation du fabricant', nature: 'JOINTE', facultative: true },
+  // Projet · offre financière : détermination des prix, pro forma, bordereaux, liste des fournitures
+  { code: 'DETERMINATION_PRIX', partie: 'FINANCIERE', libelle: 'Détermination des prix', nature: 'GENEREE', remplacable: true },
+  { code: 'PROFORMA', partie: 'FINANCIERE', libelle: 'Facture pro forma', nature: 'GENEREE', remplacable: true },
   { code: 'DQE', partie: 'FINANCIERE', libelle: 'Devis quantitatif et estimatif (DQE)', nature: 'GENEREE' },
   { code: 'BPU', partie: 'FINANCIERE', libelle: 'Bordereau des prix unitaires (BPU)', nature: 'GENEREE' },
+  { code: 'LISTE_FOURNITURES', partie: 'FINANCIERE', libelle: 'Liste des fournitures et calendrier de livraison', nature: 'GENEREE', remplacable: true },
 ];
 
 export type StatutPieceDossier = 'OK' | 'A_COMPLETER' | 'EXPIREE' | 'NEANT' | 'NON_EXIGEE';
@@ -73,6 +83,8 @@ export interface EtatDonneesDossier {
   materiel: { exige: number; manques: number; sansJustificatif: number };
   references: number;
   saisies: SaisiePiece[];
+  /** Projet · type de procédure, nature et groupement (pièces exigées). Absent : travaux, hors groupement. */
+  contexte?: ContexteProjet;
 }
 
 export interface ElementChecklist {
@@ -128,7 +140,11 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
     case 'LETTRE_SOUMISSION':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
       return champsEntreprise(['ifu', 'adresse', 'telephone', 'qualiteSignataire']);
-    case 'DQE': case 'BPU':
+    case 'PRESENTATION': return champsEntreprise(['adresse', 'telephone', 'anneeEnregistrement']);
+    case 'LISTE_FOURNITURES':
+      if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
+      return e.delaiJours === null ? manque('Délai de livraison à saisir (paramètres de prix du Détail marché).') : ok;
+    case 'DQE': case 'BPU': case 'DETERMINATION_PRIX': case 'PROFORMA':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
       return e.lignes.sansPrix ? manque(`${pluriel(e.lignes.sansPrix, 'ligne')} sans prix unitaire.`) : ok;
     default: return ok;
@@ -138,9 +154,12 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
 /** Checklist complète : statut de chaque pièce, pourcentage (pièces non exigées exclues), nombre à compléter. */
 export function evaluerDossier(e: EtatDonneesDossier): ChecklistDossier {
   const saisie = new Map(e.saisies.map((s) => [s.code, s]));
+  const contexte: ContexteProjet = e.contexte ?? { procedure: null, nature: 'TRAVAUX', groupement: false };
   const elements: ElementChecklist[] = PIECES_DOSSIER.map((d) => {
     const s = saisie.get(d.code);
     const base = { code: d.code, partie: d.partie, libelle: d.libelle, nature: d.nature, lien: d.lien, facultative: d.facultative, nomOrigine: s?.nomOrigine ?? null };
+    // Projet · pièce non exigée pour ce type de procédure ou cette nature de marché
+    if (!pieceExigee(d.code, contexte)) return { ...base, statut: 'NON_EXIGEE', message: 'Non exigée pour ce type de projet.' };
     if (s?.statut === 'NON_EXIGEE') return { ...base, statut: 'NON_EXIGEE', message: '' };
     // Document généré remplacé par le fichier de l'entreprise
     if (d.nature === 'GENEREE' && d.remplacable && s?.statut === 'JOINTE') return { ...base, statut: 'OK', message: '', remplacable: true };

@@ -9,6 +9,8 @@ import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
 import { OptionImagesOcr } from '@frontend/features/offres/OptionImagesOcr';
 import { ParametresLot } from '@frontend/features/offres/ParametresLot';
+import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
+import { detecterProcedure } from '@domain/rules/procedure.rules';
 import { analyserDao as analyserDaoApi } from '@frontend/features/offres/dao.api';
 import { ErreurApi } from '@frontend/lib/http';
 import { ajouterLigne, creerMarche, getArticlesMercuriale } from '@frontend/features/marches/marches.api';
@@ -98,6 +100,8 @@ export function ImportDaoPage() {
   const [articles, setArticles] = useState<ArticleMercuriale[]>([]);
   const [creation, setCreation] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Projet · type de procédure (déduit du numéro du DAO) et nature du marché
+  const [projet, setProjet] = useState(PROJET_VIDE);
   // Marché déjà créé si une ligne a été refusée ensuite (évite de le recréer en double)
   const [marcheCree, setMarcheCree] = useState<number | null>(null);
 
@@ -149,6 +153,7 @@ export function ImportDaoPage() {
         autoriteContractante: nettoyerTexte(m.autorite ?? ''), nomPrm: nettoyerTexte(m.nomPrm ?? ''),
         dateLimite: nettoyerTexte(m.dateLimite ?? ''), heure: nettoyerTexte(m.heureLimite ?? '09:00'), caution: m.caution !== undefined ? String(m.caution) : '',
       }));
+      setProjet({ ...PROJET_VIDE, typeProcedure: detecterProcedure(`${m.numeroDao ?? ''} ${m.objet ?? ''}`) ?? '' });
       // Partie 3.1 · Plusieurs lots : le 1er est proposé, avec son enveloppe, sa caution et son DQE
       const lots = m.lots ?? [];
       if (lots.length) choisirLot(r, lots[0].numero);
@@ -215,6 +220,7 @@ export function ImportDaoPage() {
         const m = await creerMarche({
           numeroDao: f.numeroDao.trim(), objetMarche: f.objetMarche.trim(), autoriteContractante: f.autoriteContractante.trim(), nomPrm: f.nomPrm.trim(),
           epicentreExecution: f.epicentre, dateLimiteDepot: f.dateLimite ? `${f.dateLimite}T${f.heure || '09:00'}` : null, montantCautionExige: nombre(f.caution),
+          ...versApiProjet(projet),
           utiliserMercuriale: f.utiliserMercuriale, lot: f.lot.trim() || undefined, sourceFinancement: f.source.trim() || undefined,
           ...(nombre(f.previsionnel) > 0 ? { montantPrevisionnelHT: nombre(f.previsionnel) } : {}),
           ...(Number.isInteger(Number(f.delai)) && Number(f.delai) > 0 ? { delaiExecutionJours: Number(f.delai) } : {}),
@@ -312,6 +318,8 @@ export function ImportDaoPage() {
               <AlertTriangle className="h-4 w-4 shrink-0 text-orange-500" /> Aucun tableau de quantités détecté dans ce DAO. Vous pouvez créer le marché et ajouter les lignes manuellement.
             </p>
           )}
+
+          <ChampsProjet valeurs={projet} onChange={setProjet} className="bg-tk-card" />
 
           {/* Partie 3.1 du manuel : les champs longs occupent toute la largeur de la grille. */}
           <fieldset className="grid w-full grid-cols-1 gap-6 rounded-xl border border-tk-border bg-tk-card p-5 md:grid-cols-2">

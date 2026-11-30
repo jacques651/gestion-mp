@@ -5,6 +5,7 @@ import { PlusCircle, Loader2 } from 'lucide-react';
 import { EPICENTRES } from '@domain/entities';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { creerMarche } from '@frontend/features/marches/marches.api';
+import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -15,6 +16,8 @@ export function CreateMarchePage() {
     objetMarche: '', numeroDao: '', autoriteContractante: '', dateLimite: '',
     epicentreExecution: EPICENTRES[0] as string, montantCautionExige: '', nomPrm: '',
   });
+  // Projet · type de procédure et nature du marché
+  const [projet, setProjet] = useState(PROJET_VIDE);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const maj = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -31,7 +34,7 @@ export function CreateMarchePage() {
       const m = await creerMarche({
         objetMarche: f.objetMarche, numeroDao: f.numeroDao, autoriteContractante: f.autoriteContractante,
         epicentreExecution: f.epicentreExecution, dateLimiteDepot: f.dateLimite ? `${f.dateLimite}T23:59` : null, montantCautionExige: caution,
-        nomPrm: f.nomPrm,
+        nomPrm: f.nomPrm, ...versApiProjet(projet),
       });
       navigate(`/marches/${m.id}`);
     } catch (err) {
@@ -47,6 +50,7 @@ export function CreateMarchePage() {
       <PageBanner titre="Nouveau marché" description="Renseignez l’appel d’offres, puis saisissez les lignes de votre offre financière"
         icone={<PlusCircle className="h-5 w-5" />} />
       <form onSubmit={soumettre} className="grid w-full grid-cols-1 gap-6 rounded-xl border border-tk-border bg-tk-card p-6 md:grid-cols-2">
+        <ChampsProjet valeurs={projet} onChange={setProjet} className="md:col-span-2" />
         <label className="text-sm text-tk-muted md:col-span-2">Titre (objet du marché)
           {/* Partie 19.3 · Objet souvent long : zone de texte sur plusieurs lignes */}
           <textarea required rows={3} className={`${champ} mt-1 resize-y`} placeholder="Fourniture de matériel informatique" value={f.objetMarche} onChange={maj('objetMarche')} />

@@ -46,7 +46,16 @@ export function referenceDossier(m: DonneesFormulaire['marche']): string {
   const ref = num.replace(/^(DPX|AOO|AOR|AOI|DAO)?\s*N\s*[°º]?\s*/i, '');
   const objet = m.objetMarche.replace(/\s+/g, ' ').trim().replace(/[.;]+$/, '');
   const lot = lotCourt(m.lot);
-  return `${type} n° : ${ref} pour les ${objet.charAt(0).toLowerCase()}${objet.slice(1)}${lot ? ` (${lot})` : ''}.`;
+  return `${type} n° : ${ref} pour ${avecArticle(objet)}${lot ? ` (${lot})` : ''}.`;
+}
+
+/** « Travaux de… » → « les travaux de… », « Fourniture de… » → « la fourniture de… », « Acquisition… » → « l’acquisition… ». */
+export function avecArticle(objet: string): string {
+  const o = `${objet.charAt(0).toLowerCase()}${objet.slice(1)}`;
+  if (/^(travaux|prestations|services|fournitures|études|etudes|achats|vivres|équipements|equipements|matériels|materiels)\b/i.test(o)) return `les ${o}`;
+  if (/^[aeiouyéèêàâh]/i.test(o)) return `l’${o}`;
+  if (/^(fourniture|construction|réalisation|realisation|réhabilitation|rehabilitation|maintenance|location|livraison|mise|confection|réfection|refection|surveillance|sélection|selection|gestion|formation|étude|etude|élaboration)\b/i.test(o)) return `la ${o}`;
+  return `le ${o}`;
 }
 
 const ou = (v: string | null | undefined, defaut = '·') => (v && String(v).trim() ? String(v).trim() : defaut);

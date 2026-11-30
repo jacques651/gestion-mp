@@ -67,7 +67,11 @@ function dessinerFormulaire(doc: PDFKit.PDFDocument, f: Formulaire, d: DonneesFo
     if (t.neant && t.lignes.length === 1) rangee([t.lignes[0][0]], false, true);
     else for (const l of t.lignes) rangee(l, false);
   }
-  for (const p of f.suite ?? []) doc.moveDown(0.5).text(p, gauche, doc.y, { width: largeur });
+  // Titres de section après le tableau (« 2. MOYENS HUMAINS… ») en gras, comme avant le tableau
+  for (const p of f.suite ?? []) {
+    const titre = /^\d+\.\s+[A-ZÉÈÊÀÂÔÛÎÇ’' ,]+$/.test(p);
+    doc.moveDown(0.5).font(titre ? 'Helvetica-Bold' : 'Helvetica').text(p, gauche, doc.y, { width: largeur }).font('Helvetica');
+  }
   // Bloc de signature, à droite : qualité soulignée, place pour signature et cachet, nom
   if (doc.y > doc.page.height - doc.page.margins.bottom - 110) doc.addPage();
   doc.moveDown(2).font('Helvetica-Bold').fontSize(10).text(d.entreprise.qualiteSignataire?.trim() || 'Le Soumissionnaire', gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center' });

@@ -51,6 +51,7 @@ describe('Documents rédigés', () => {
     expect(st({ ...base, entreprise: { ...base.entreprise, mandataireNom: 'BENON' } }, 'PROCURATION').statut).toBe('OK');
     expect(st({ ...base, delaiJours: null }, 'PLANNING').message).toContain('Délai d’exécution');
     expect(st({ ...base, saisies: [{ code: 'METHODOLOGIE', statut: 'JOINTE', nomOrigine: 'methodo.pdf' }] }, 'METHODOLOGIE')).toMatchObject({ statut: 'OK', nomOrigine: 'methodo.pdf', remplacable: true });
-    expect(PIECES_DOSSIER.filter((p) => p.remplacable).map((p) => p.code)).toEqual(['METHODOLOGIE', 'PLANNING', 'PROCURATION', 'ENGAGEMENT_DEONTOLOGIE']);
+    // Projet · d'autres documents générés sont remplaçables (présentation, pro forma…)
+    expect(PIECES_DOSSIER.filter((p) => p.remplacable).map((p) => p.code)).toEqual(expect.arrayContaining(['METHODOLOGIE', 'PLANNING', 'PROCURATION', 'ENGAGEMENT_DEONTOLOGIE']));
   });
 });
