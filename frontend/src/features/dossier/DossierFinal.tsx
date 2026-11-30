@@ -1,0 +1,46 @@
+// Étape 4 · Détail marché : dossier final en un seul PDF par offre, exemplaire ORIGINAL ou COPIE
+import { useState } from 'react';
+import { BookCopy, Loader2 } from 'lucide-react';
+import { lireJson } from '@frontend/lib/http';
+
+type Offre = 'TECHNIQUE' | 'FINANCIERE';
+type Exemplaire = 'ORIGINAL' | 'COPIE';
+
+export function DossierFinal({ marcheId, lieu, onErreur }: { marcheId: number; lieu?: string; onErreur: (m: string) => void }) {
+  const [enCours, setEnCours] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  async function telecharger(offre: Offre, exemplaire: Exemplaire) {
+    setEnCours(`${offre}-${exemplaire}`);
+    setInfo(null);
+    try {
+      const p = new URLSearchParams({ offre, exemplaire, ...(lieu ? { lieu } : {}) });
+      const rep = await fetch(`/api/marches/${marcheId}/dossier-final.pdf?${p}`);
+      if (!rep.ok) await lireJson<never>(rep);
+      const manques = Number(rep.headers.get('X-Pieces-Manquantes') ?? 0);
+      const nom = rep.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? `dossier-${offre.toLowerCase()}.pdf`;
+      const url = URL.createObjectURL(await rep.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = nom; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (manques) setInfo(`${manques} page(s) « PIÈCE À JOINDRE » insérée(s) : complétez la checklist puis régénérez.`);
+    } catch (e) { onErreur((e as Error).message); } finally { setEnCours(null); }
+  }
+
+  const bouton = (offre: Offre, exemplaire: Exemplaire) => (
+    <button key={`${offre}-${exemplaire}`} type="button" disabled={!!enCours} onClick={() => void telecharger(offre, exemplaire)}
+      className="inline-flex items-center gap-2 rounded-lg border border-tk-border px-3 py-1.5 text-sm hover:bg-tk-panel hover:text-tk-accent disabled:opacity-60">
+      {enCours === `${offre}-${exemplaire}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookCopy className="h-4 w-4" />}
+      {offre === 'TECHNIQUE' ? 'Offre technique' : 'Offre financière'} · {exemplaire}
+    </button>
+  );
+
+  return (
+    <section aria-label="Dossier final" className="space-y-3 rounded-xl border border-tk-border bg-tk-card p-5">
+      <h2 className="font-semibold">Dossier final (PDF à imprimer)</h2>
+      <p className="text-xs text-tk-muted">Page de garde, sommaire, intercalaires, formulaires, CV, pièces jointes et offre financière, dans l’ordre du dossier papier. Une pièce manquante est remplacée par une page « PIÈCE À JOINDRE ».</p>
+      <div className="flex flex-wrap gap-2">{(['TECHNIQUE', 'FINANCIERE'] as const).flatMap((o) => (['ORIGINAL', 'COPIE'] as const).map((e) => bouton(o, e)))}</div>
+      {info && <p role="status" className="text-sm text-orange-700 dark:text-orange-300">{info}</p>}
+    </section>
+  );
+}

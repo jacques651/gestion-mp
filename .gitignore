@@ -40,3 +40,5 @@ Livraison_GestionMP/
 # Fichiers temporaires
 vitest.config.ts.timestamp-*
 Claude outputs/
+
+*.tgz

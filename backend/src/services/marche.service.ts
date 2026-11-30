@@ -5,6 +5,8 @@ import { entreprises, marches, piecesSecop } from '@backend/db/schema';
 import type { MarcheVue, NouveauMarcheData, ParametresMarcheData, PieceSecopVue, TypePiece } from '@domain/entities';
 import { verifierDossier, type VerificationDossier } from '@domain/rules/secop.rules';
 import { listerPieces } from '@backend/services/secop.service';
+import { cheminFichier } from '@backend/services/fichiers.service';
+import { dateReference } from '@domain/utils/texte';
 
 const colonnes = {
   id: marches.id,
@@ -24,13 +26,15 @@ const colonnes = {
   sourceFinancement: marches.sourceFinancement,
   coefOabBas: marches.coefOabBas,
   coefOabHaut: marches.coefOabHaut,
+  delaiExecutionJours: marches.delaiExecutionJours,
+  daoNomOrigine: marches.daoNomOrigine,
 };
 
 type Ligne = { [K in keyof typeof colonnes]: unknown };
 function versVue(l: Ligne): MarcheVue {
   return {
     ...(l as Omit<MarcheVue, 'dateLimiteDepot' | 'montantCautionExige' | 'montantPrevisionnelHT' | 'coefOabBas' | 'coefOabHaut'>),
-    dateLimiteDepot: (l.dateLimiteDepot as Date).toISOString(),
+    dateLimiteDepot: l.dateLimiteDepot ? (l.dateLimiteDepot as Date).toISOString() : null,
     montantCautionExige: Number(l.montantCautionExige),
     montantPrevisionnelHT: l.montantPrevisionnelHT == null ? null : Number(l.montantPrevisionnelHT),
     coefOabBas: Number(l.coefOabBas ?? 0.85),
@@ -79,9 +83,12 @@ export function validerMarche(d: Partial<NouveauMarcheData>, maintenant = new Da
     const v = d[k];
     if (typeof v === 'string' && v.trim().length > max) p.push(`${k} trop long (${max} caractères maximum)`);
   }
-  const date = new Date(String(d.dateLimiteDepot ?? ''));
-  if (Number.isNaN(date.getTime())) p.push('dateLimiteDepot invalide');
-  else if (date.getTime() <= maintenant.getTime()) p.push('la date limite de dépôt doit être dans le futur');
+  // Date limite facultative : contrôlée seulement si elle est saisie
+  if (d.dateLimiteDepot) {
+    const date = new Date(String(d.dateLimiteDepot));
+    if (Number.isNaN(date.getTime())) p.push('dateLimiteDepot invalide');
+    else if (date.getTime() <= maintenant.getTime()) p.push('la date limite de dépôt doit être dans le futur');
+  }
   if (typeof d.montantCautionExige !== 'number' || !(d.montantCautionExige > 0)) p.push('le montant de la caution doit être positif');
   else if (d.montantCautionExige >= 1e13) p.push('le montant de la caution est trop élevé');
   return p;
@@ -95,13 +102,17 @@ export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): P
     autoriteContractante: d.autoriteContractante.trim(),
     objetMarche: d.objetMarche.trim(),
     epicentreExecution: d.epicentreExecution.trim().toUpperCase(),
-    dateLimiteDepot: new Date(d.dateLimiteDepot),
+    dateLimiteDepot: d.dateLimiteDepot ? new Date(d.dateLimiteDepot) : null,
     montantCautionExige: String(d.montantCautionExige),
     nomPrm: d.nomPrm?.trim() || null,
     utiliserMercuriale: d.utiliserMercuriale !== false,
     montantPrevisionnelHt: typeof d.montantPrevisionnelHT === 'number' && d.montantPrevisionnelHT > 0 ? String(d.montantPrevisionnelHT) : null,
     lot: d.lot?.trim().slice(0, 255) || null,
     sourceFinancement: d.sourceFinancement?.trim().slice(0, 255) || null,
+    // Archives · DAO d'origine, seulement s'il appartient bien aux fichiers de l'entreprise
+    daoFichier: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? d.fichierDao : null,
+    daoNomOrigine: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? (d.nomFichierDao?.slice(0, 150) || 'DAO') : null,
+    delaiExecutionJours: Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours! > 0 && d.delaiExecutionJours! <= 3650 ? d.delaiExecutionJours : null,
     materielExige: JSON.stringify(Array.isArray(d.materielExige)
       ? d.materielExige.map((e) => ({ designation: String(e?.designation ?? '').trim().slice(0, 255), quantite: Math.max(1, Math.round(Number(e?.quantite) || 1)) })).filter((e) => e.designation).slice(0, 50)
       : []),
@@ -125,7 +136,7 @@ export async function getMarcheById(id: number, entrepriseId: number): Promise<{
   if (!ligne) return null;
   const marche = versVue(ligne);
   const pieces = marche.entrepriseId ? await listerPieces(marche.entrepriseId) : [];
-  const verification = marche.entrepriseId ? verifierDossier(pieces, marche.dateLimiteDepot.slice(0, 10)) : null;
+  const verification = marche.entrepriseId ? verifierDossier(pieces, dateReference(marche.dateLimiteDepot)) : null;
   return { marche, pieces, verification };
 }
 
@@ -137,7 +148,7 @@ export async function verifierDossierMarche(id: number, entrepriseId: number): P
   if (!m.entrepriseId) return 'SANS_ENTREPRISE';
   const pieces = await db.select({ typePiece: piecesSecop.typePiece, dateExpiration: piecesSecop.dateExpiration })
     .from(piecesSecop).where(eq(piecesSecop.entrepriseId, m.entrepriseId));
-  return verifierDossier(pieces as { typePiece: TypePiece; dateExpiration: string }[], m.dateLimiteDepot.toISOString().slice(0, 10));
+  return verifierDossier(pieces as { typePiece: TypePiece; dateExpiration: string }[], dateReference(m.dateLimiteDepot?.toISOString() ?? null));
 }
 
 /** Partie 6 · Contrôle des paramètres : coefficients entre 0,5 et 1,5, bas inférieur au haut, enveloppe positive. */
@@ -149,6 +160,8 @@ export function validerParametres(d: ParametresMarcheData): string[] {
     const v = d[k];
     if (v !== undefined && !(typeof v === 'number' && v >= 0.5 && v <= 1.5)) p.push(`${k} doit être compris entre 0,5 et 1,5`);
   }
+  if (d.dateLimiteDepot != null && Number.isNaN(new Date(String(d.dateLimiteDepot)).getTime())) p.push('date limite de dépôt invalide');
+  if (d.delaiExecutionJours != null && !(Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours > 0 && d.delaiExecutionJours <= 3650)) p.push('délai d’exécution entre 1 et 3650 jours');
   if (typeof d.coefOabBas === 'number' && typeof d.coefOabHaut === 'number' && d.coefOabBas >= d.coefOabHaut) p.push('le coefficient bas doit être inférieur au coefficient haut');
   return p;
 }
@@ -160,6 +173,8 @@ export async function majParametresMarche(id: number, entrepriseId: number, d: P
   if (d.montantPrevisionnelHT !== undefined) maj.montantPrevisionnelHt = d.montantPrevisionnelHT === null ? null : String(d.montantPrevisionnelHT);
   if (d.coefOabBas !== undefined) maj.coefOabBas = String(d.coefOabBas);
   if (d.coefOabHaut !== undefined) maj.coefOabHaut = String(d.coefOabHaut);
+  if (d.delaiExecutionJours !== undefined) maj.delaiExecutionJours = d.delaiExecutionJours;
+  if (d.dateLimiteDepot !== undefined) maj.dateLimiteDepot = d.dateLimiteDepot ? new Date(d.dateLimiteDepot) : null;
   if (Object.keys(maj).length) {
     const r = await db.update(marches).set(maj).where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id });
     if (!r.length) return null;

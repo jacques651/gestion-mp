@@ -22,6 +22,8 @@ export interface MetadonneesDao {
   caution?: number;
   /** Partie 3.1 · Source de financement globale (« Fonds Miniers de Développement (FMD) /Fonds Propres »). */
   sourceFinancement?: string;
+  /** Planning · Délai d'exécution (jours) commun à tous les lots, s'il est indiqué sans lot. */
+  delaiJours?: number;
   /** Partie 3.1 · Lots du DAO avec enveloppe prévisionnelle et caution propres à chacun. */
   lots?: LotDao[];
 }
@@ -35,6 +37,8 @@ export interface LotDao {
   caution?: number;
   source?: string;
   tableau?: number;
+  /** Planning · Délai d'exécution du lot (jours). */
+  delaiJours?: number;
 }
 
 export interface ResultatAnalyseDao {
@@ -44,4 +48,7 @@ export interface ResultatAnalyseDao {
   avertissements: string[];
   /** Vrai si le texte provient de l'OCR (DAO scanné) */
   ocr?: boolean;
+  /** Archives · Fichier DAO d'origine conservé (à transmettre à la création du marché) */
+  fichierDao?: string;
+  nomFichierDao?: string;
 }

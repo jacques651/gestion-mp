@@ -102,7 +102,7 @@ export function LettreMarchePage({ donneesInitiales }: Props) {
                 <Link to={`/marches/${id}`} className="inline-flex items-center gap-1 text-xs text-tk-accent hover:underline"><Pencil className="h-3 w-3" /> Voir le marché</Link></div>
               <dl className="divide-y divide-tk-border">
                 {lecture('N° DAO', uneLigne(m.numeroDao))}{lecture('Autorité', uneLigne(m.autoriteContractante))}{lecture('Objet', uneLigne(m.objetMarche))}
-                {lecture('Date limite', new Date(m.dateLimiteDepot).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}
+                {lecture('Date limite', m.dateLimiteDepot ? new Date(m.dateLimiteDepot).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Non renseignée')}
                 {lecture('Caution', fcfa(m.montantCautionExige))}{lecture('Total HT', fcfa(preparees.totalHT))}{lecture('Total TTC', fcfa(preparees.totalTTC))}
               </dl>
             </section>

@@ -1,6 +1,6 @@
 // Partie 6 · Expert proposé (personnel clé) et contenu de son CV
 export interface DiplomeExpert { annee: string; diplome: string; etablissement: string }
-export interface ExperienceExpert { periode: string; employeur: string; poste: string; missions: string }
+export interface ExperienceExpert { periode: string; employeur: string; poste: string; missions: string; /** Étape 3 · colonne « Maître d'ouvrage » du CV du DAO */ maitreOuvrage?: string }
 
 export interface DonneesExpert {
   nomComplet: string;

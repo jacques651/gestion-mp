@@ -8,6 +8,9 @@ import type { ArticleMercuriale } from '@domain/entities';
 import type { StatutAlerte } from '@domain/rules/mercuriale.rules';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { TableauMaterielMarche } from '@frontend/features/references/TableauMaterielMarche';
+import { ArchivesMarche } from '@frontend/features/dossiers/ArchivesMarche';
+import { DossierFinal } from '@frontend/features/dossier/DossierFinal';
+import { FormulairesEntreprise } from '@frontend/features/dossier/FormulairesEntreprise';
 import { ChecklistDossier } from '@frontend/features/dossier/ChecklistDossier';
 import { getChecklist } from '@frontend/features/dossier/checklist.api';
 import { LigneDqeEdition } from '@frontend/features/offres/LigneDqeEdition';
@@ -206,7 +209,7 @@ export function MarcheDetailPage() {
         onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
       <div className="grid gap-3 sm:grid-cols-4">
         {[
-          ['Date limite de dépôt', dateHeure(m.dateLimiteDepot)],
+          ['Date limite de dépôt', m.dateLimiteDepot ? dateHeure(m.dateLimiteDepot) : 'Non renseignée'],
           ['Épicentre', m.epicentreExecution],
           ['Caution exigée', fcfa(m.montantCautionExige)],
           ['Total offre HT', fcfa(totalHT)],
@@ -405,6 +408,12 @@ export function MarcheDetailPage() {
           </button>
         </div>
       </form>
+      {/* Archives · Enregistrer le dossier monté avec tous ses éléments (DAO, offres, mercuriale, pièces, données) */}
+      <ArchivesMarche marcheId={id} daoNomOrigine={m.daoNomOrigine} lieu={lieu} onErreur={setErreur} />
+      {/* Étape 4 · Dossier final assemblé (ORIGINAL et COPIE) */}
+      <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} />
+      {/* Étape 3 · Formulaires de l'entreprise sur papier en-tête */}
+      <FormulairesEntreprise marcheId={id} onErreur={setErreur} />
       {/* Partie 10 · Matériel exigé par le DAO, rempli avec le parc de l'entreprise */}
       <TableauMaterielMarche marcheId={id} />
     </div>

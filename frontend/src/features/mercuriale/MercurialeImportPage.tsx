@@ -5,7 +5,7 @@ import { EPICENTRES } from '@domain/entities';
 import { apercuMercuriale, importerMercuriale, type ApercuMercuriale, type ResumeImport } from '@frontend/features/mercuriale/mercuriale.api';
 import { useAuth } from '@frontend/contexts/AuthContext';
 
-const TAILLE_MAX = 10 * 1024 * 1024;
+const TAILLE_MAX = 50 * 1024 * 1024; // 50 Mo
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
 const nombre = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
 // Libellés internes des colonnes, affichés à côté des intitulés lus dans le fichier
@@ -37,7 +37,7 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
     setResume(null);
     setErreur(null);
     if (!f || user?.role !== 'ADMIN') return;
-    if (f.size > TAILLE_MAX) return setErreur('Fichier trop volumineux (10 Mo maximum).');
+    if (f.size > TAILLE_MAX) return setErreur('Fichier trop volumineux (50 Mo maximum).');
     setLectureApercu(true);
     try { setApercu(await apercuMercuriale(f)); } catch (err) { setErreur((err as Error).message); } finally { setLectureApercu(false); }
   }
@@ -47,7 +47,7 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
     setResume(null);
     setErreur(null);
     if (!fichier) return setErreur('Choisissez un fichier .xlsx, .csv ou .pdf.');
-    if (fichier.size > TAILLE_MAX) return setErreur('Fichier trop volumineux (10 Mo maximum).');
+    if (fichier.size > TAILLE_MAX) return setErreur('Fichier trop volumineux (50 Mo maximum).');
     setEnCours(true);
     try {
       const r = await importerMercuriale(fichier, epicentre, annee);
@@ -88,7 +88,7 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
             onChange={(e) => setAnnee(Number(e.target.value))} />
         </label>
         <label className="text-sm text-tk-muted sm:col-span-2">
-          Fichier (.xlsx, .csv ou .pdf, 10 Mo maximum)
+          Fichier (.xlsx, .csv ou .pdf, 50 Mo maximum)
           <input type="file" accept=".xlsx,.csv,.pdf" className={`${champ} mt-1 file:mr-3 file:rounded-md file:border-0 file:bg-tk-accent file:px-3 file:py-1 file:text-white`}
             onChange={(e) => void choisir(e.target.files?.[0] ?? null)} />
         </label>

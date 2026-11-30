@@ -37,3 +37,11 @@ export function court(texte: string, max: number): string {
   const i = c.lastIndexOf(' ');
   return `${(i > max * 0.6 ? c.slice(0, i) : c).trim()}…`;
 }
+
+/**
+ * Date limite facultative · Date de référence (AAAA-MM-JJ) pour la validité des pièces :
+ * la date limite de dépôt si elle est connue, sinon la date du jour.
+ */
+export function dateReference(dateLimiteDepot: string | null | undefined, aujourdhui = new Date()): string {
+  return (dateLimiteDepot ?? aujourdhui.toISOString()).slice(0, 10);
+}

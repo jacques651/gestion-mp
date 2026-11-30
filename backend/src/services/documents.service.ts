@@ -1,0 +1,99 @@
+// Documents rédigés par l'entreprise, générés dynamiquement : engagement de déontologie, procuration,
+// méthodologie d'exécution et planning d'exécution (Gantt sur le délai du DAO)
+import PDFDocument from 'pdfkit';
+import { structurerDqe } from '@domain/rules/dqe.rules';
+import { construireEngagement, construireMethodologie, construireProcuration, planifier, type TacheGantt } from '@domain/utils/documents-entreprise';
+import { lieuEtDate, referenceDossier } from '@domain/utils/formulaires';
+import { formaterMontant } from '@domain/utils/nombreEnLettres';
+import { getMarcheById } from '@backend/services/marche.service';
+import { getEntreprise } from '@backend/services/entreprise.service';
+import { listerLignes } from '@backend/services/lignes.service';
+import { donneesFormulaires, rendreFormulaires, type OptionsFormulaires } from '@backend/services/formulaires.service';
+import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '@backend/services/entete.service';
+
+export const DOCUMENTS_GENERES = ['ENGAGEMENT_DEONTOLOGIE', 'PROCURATION', 'METHODOLOGIE', 'PLANNING'] as const;
+export type DocumentGenere = (typeof DOCUMENTS_GENERES)[number];
+
+/** Chapitres du DQE du marché (titre et montant), dans l'ordre. */
+async function chapitresDuMarche(marcheId: number) {
+  const dqe = structurerDqe(await listerLignes(marcheId));
+  return dqe.chapitres.map((c, i) => ({ titre: c.titre ?? `Ouvrages${dqe.chapitres.length > 1 ? ` (${i + 1})` : ''}`, montant: c.sousTotal }));
+}
+
+/** PDF d'un document généré, ou null si le marché n'existe pas pour l'entreprise. */
+export async function genererDocumentPdf(marcheId: number, entrepriseId: number, code: DocumentGenere, o: OptionsFormulaires = {}): Promise<Buffer | null> {
+  if (code === 'PLANNING') return genererPlanningPdf(marcheId, entrepriseId, o);
+  const d = await donneesFormulaires(marcheId, entrepriseId, o);
+  const e = await getEntreprise(entrepriseId);
+  const detail = await getMarcheById(marcheId, entrepriseId);
+  if (!d || !e || !detail) return null;
+  const f = code === 'ENGAGEMENT_DEONTOLOGIE' ? construireEngagement(d)
+    : code === 'PROCURATION' ? construireProcuration({ ...d, mandataireNom: e.mandataireNom, mandataireQualite: e.mandataireQualite })
+      : construireMethodologie({ ...d, chapitres: (await chapitresDuMarche(marcheId)).map((c) => c.titre), delaiJours: detail.marche.delaiExecutionJours ?? null });
+  return rendreFormulaires(entrepriseId, d, [f]);
+}
+
+/** Planning : A4 paysage, une ligne par chapitre, barres sur une échelle en semaines (ou en mois au-delà de 6 mois). */
+export async function genererPlanningPdf(marcheId: number, entrepriseId: number, o: OptionsFormulaires = {}): Promise<Buffer | null> {
+  const d = await donneesFormulaires(marcheId, entrepriseId, o);
+  const e = await getEntreprise(entrepriseId);
+  const detail = await getMarcheById(marcheId, entrepriseId);
+  if (!d || !e || !detail) return null;
+  const delai = detail.marche.delaiExecutionJours ?? 0;
+  const chapitres = await chapitresDuMarche(marcheId);
+  const taches: TacheGantt[] = planifier(chapitres, delai);
+  return new Promise((ok, ko) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margins: { top: 30, bottom: 60, left: 40, right: 40 }, info: { Title: `Planning ${d.marche.numeroDao}`, Author: e.raisonSociale } });
+    const m: Buffer[] = [];
+    doc.on('data', (c: Buffer) => m.push(c)); doc.on('end', () => ok(Buffer.concat(m))); doc.on('error', ko);
+    const pied = piedEntreprise(e);
+    const entete = enteteEntreprise(entrepriseId, e.raisonSociale, e.enteteTexte);
+    doc.on('pageAdded', () => { dessinerPied(doc, pied); dessinerEntete(doc, entete); });
+    dessinerPied(doc, pied);
+    dessinerEntete(doc, entete);
+    const gauche = doc.page.margins.left;
+    const largeur = doc.page.width - gauche - doc.page.margins.right;
+    doc.font('Helvetica').fontSize(9).text(lieuEtDate(d.lieu, d.date), gauche, doc.y, { width: largeur, align: 'right' });
+    doc.moveDown(0.3).font('Helvetica-Bold').fontSize(9).text(referenceDossier(d.marche), { width: largeur });
+    doc.moveDown(0.5).fontSize(12).text(`PLANNING D’EXÉCUTION${delai ? ` · DÉLAI : ${delai} JOURS` : ''}`, { width: largeur, align: 'center', underline: true });
+    doc.moveDown(0.6);
+    if (!taches.length) {
+      doc.font('Helvetica').fontSize(11).text(delai ? 'Aucune ligne dans l’offre financière : planning impossible.' : 'Délai d’exécution inconnu : saisissez-le sur le Détail marché (paramètres de prix).', { width: largeur, align: 'center' });
+      doc.end();
+      return;
+    }
+    // Échelle : semaines (S1, S2…) jusqu'à 26 semaines, sinon mois (M1, M2…)
+    const pas = delai <= 182 ? 7 : 30;
+    const nbCol = Math.ceil(delai / pas);
+    const colTitre = largeur * 0.34;
+    const colMontant = largeur * 0.1;
+    const xGrille = gauche + colTitre + colMontant;
+    const lCol = (largeur - colTitre - colMontant) / nbCol;
+    const hLigne = 18;
+    let y = doc.y;
+    const cadre = (x: number, w: number, h: number, fond?: string) => { if (fond) doc.rect(x, y, w, h).fill(fond).fillColor('black'); doc.lineWidth(0.4).rect(x, y, w, h).stroke(); };
+    // En-tête de la grille
+    cadre(gauche, colTitre, hLigne, '#e5e7eb'); cadre(gauche + colTitre, colMontant, hLigne, '#e5e7eb');
+    doc.font('Helvetica-Bold').fontSize(8).text('Désignation', gauche + 4, y + 5, { width: colTitre - 8 }).text('Montant HT', gauche + colTitre + 2, y + 5, { width: colMontant - 4, align: 'center' });
+    for (let i = 0; i < nbCol; i++) { cadre(xGrille + i * lCol, lCol, hLigne, '#e5e7eb'); doc.font('Helvetica-Bold').fontSize(nbCol > 20 ? 6 : 7.5).text(`${pas === 7 ? 'S' : 'M'}${i + 1}`, xGrille + i * lCol, y + 6, { width: lCol, align: 'center' }); }
+    y += hLigne;
+    const montants = new Map(chapitres.map((c) => [c.titre, c.montant]));
+    for (const t of taches) {
+      if (y + hLigne > doc.page.height - doc.page.margins.bottom - 60) { doc.addPage(); y = doc.y + 10; }
+      cadre(gauche, colTitre, hLigne); cadre(gauche + colTitre, colMontant, hLigne);
+      doc.font('Helvetica').fontSize(7.5).text(t.titre, gauche + 4, y + 5, { width: colTitre - 8, height: hLigne - 4, ellipsis: true, lineBreak: false });
+      const mt = montants.get(t.titre);
+      if (mt !== undefined) doc.text(formaterMontant(mt), gauche + colTitre + 2, y + 5, { width: colMontant - 6, align: 'right' });
+      for (let i = 0; i < nbCol; i++) cadre(xGrille + i * lCol, lCol, hLigne);
+      const x1 = xGrille + (t.debut / pas) * lCol;
+      const x2 = xGrille + (t.fin / pas) * lCol;
+      doc.rect(x1, y + 4, Math.max(2, x2 - x1), hLigne - 8).fill(t.phase === 8 ? '#64748b' : '#0f766e').fillColor('black');
+      y += hLigne;
+    }
+    doc.y = y + 10;
+    doc.font('Helvetica').fontSize(8).fillColor('#475569').text(`Durée totale : ${delai} jours à compter de l’ordre de service de démarrage. Les phases se chevauchent pour tenir le délai ; les corps d’état secondaires sont menés en parallèle.`, gauche, doc.y, { width: largeur }).fillColor('black');
+    doc.moveDown(1.2).font('Helvetica-Bold').fontSize(10).text(e.qualiteSignataire?.trim() || 'Le Soumissionnaire', gauche + largeur * 0.6, doc.y, { width: largeur * 0.4, align: 'center' });
+    doc.moveDown(2.5).text(e.signataireNom?.trim() || '', gauche + largeur * 0.6, doc.y, { width: largeur * 0.4, align: 'center', underline: true });
+    doc.end();
+  });
+}

@@ -84,13 +84,13 @@ export function Sidebar() {
   return (
     <>
       {/* Écran large : colonne fixe, défilement propre si l’écran est bas */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-tk-border bg-tk-sidebar p-3 min-[900px]:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-tk-border bg-tk-sidebar p-3 min-[900px]:flex menu-lateral">
         <p className="px-3 py-4 text-lg font-semibold">GESTION_MP</p>
         <Sections />
       </aside>
 
       {/* Écran étroit (moins de 900 px) : bandeau horizontal et menu déroulant */}
-      <div className="relative z-30 border-b border-tk-border bg-tk-sidebar min-[900px]:hidden">
+      <div className="relative z-30 border-b border-tk-border bg-tk-sidebar min-[900px]:hidden menu-lateral">
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           <p className="font-semibold">GESTION_MP</p>
           <button type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert} aria-controls="menu-mobile"

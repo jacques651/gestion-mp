@@ -5,7 +5,7 @@ import { apercuMercuriale, consulterMercuriale, ErreurMercuriale, importerMercur
 import { verifierRole } from '@backend/middlewares/auth.middleware';
 import { listerArticles } from '@backend/services/lignes.service';
 
-const TAILLE_MAX = 10 * 1024 * 1024; // 10 Mo
+const TAILLE_MAX = 50 * 1024 * 1024; // 50 Mo : mercuriales officielles PDF souvent lourdes
 const EXTENSIONS = ['xlsx', 'csv', 'pdf'];
 
 export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
@@ -39,11 +39,11 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
         if (partie.type === 'file') {
           nomFichier = partie.filename;
           tampon = await partie.toBuffer();
-          if (partie.file.truncated) return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+          if (partie.file.truncated) return reply.code(413).send({ erreur: 'Fichier trop volumineux (50 Mo maximum).' });
         }
       }
     } catch (e) {
-      if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+      if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (50 Mo maximum).' });
       return reply.code(400).send({ erreur: 'Envoi du fichier interrompu ou invalide.' });
     }
     if (!tampon || !nomFichier) return reply.code(400).send({ erreur: 'Fichier manquant.' });
@@ -73,7 +73,7 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
         nomFichier = partie.filename;
         tampon = await partie.toBuffer();
         if (partie.file.truncated) {
-          return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+          return reply.code(413).send({ erreur: 'Fichier trop volumineux (50 Mo maximum).' });
         }
       } else {
         champs[partie.fieldname] = String(partie.value ?? '').trim();
@@ -82,7 +82,7 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
     } catch (e) {
       // Dépassement de la limite de 10 Mo (ou flux interrompu)
       const code = (e as { code?: string }).code;
-      if (code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (10 Mo maximum).' });
+      if (code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Fichier trop volumineux (50 Mo maximum).' });
       return reply.code(400).send({ erreur: 'Envoi du fichier interrompu ou invalide.' });
     }
 

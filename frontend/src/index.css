@@ -64,3 +64,51 @@ body {
   background: var(--tk-bg-app);
   color: var(--tk-text-main);
 }
+
+/*
+ * Pages pleine largeur : chaque page (enfant direct de <main>) occupe toute la zone de contenu,
+ * sur tous les écrans ; les blocs de formulaire limités en largeur s'étendent aussi.
+ * Les éléments volontairement étroits (aperçu A4, fenêtres, listes déroulantes) gardent leur largeur.
+ */
+main > * {
+  max-width: none !important;
+  width: 100%;
+}
+main section.max-w-3xl,
+main form.max-w-3xl,
+main div.max-w-3xl {
+  max-width: none;
+  width: 100%;
+}
+
+/*
+ * Menu latéral : fond vert ardoise et écritures blanches dans les deux thèmes (clair et sombre),
+ * pour une lecture nette des rubriques. L'onglet actif est surligné en sarcelle, texte blanc en gras.
+ */
+.menu-lateral {
+  background: linear-gradient(180deg, #12352f 0%, #0b231f 100%) !important;
+  border-color: #1f4a43 !important;
+  color: #ffffff;
+}
+.menu-lateral p,
+.menu-lateral a,
+.menu-lateral button,
+.menu-lateral span,
+.menu-lateral svg {
+  color: #ffffff !important;
+}
+/* Titres des phases : blanc légèrement atténué pour les distinguer des liens */
+.menu-lateral nav > p {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+.menu-lateral a:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+.menu-lateral a[aria-current="page"] {
+  background: rgba(20, 184, 166, 0.35) !important;
+  box-shadow: inset 3px 0 0 #2dd4bf;
+}
+/* Menu déroulant (écran étroit) : même fond que le bandeau */
+.menu-lateral #menu-mobile {
+  background: #0b231f !important;
+}

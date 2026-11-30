@@ -20,6 +20,16 @@ export const entreprises = pgTable('entreprises', {
   qualiteSignataire: varchar('qualite_signataire', { length: 100 }),
   // Partie 4 · En-tête personnalisé (texte sous le logo) : lettre de soumission, page de garde et CV
   enteteTexte: varchar('entete_texte', { length: 400 }),
+  // Étape 3 · Formulaire de renseignements sur la société et papier en-tête des formulaires
+  anneeEnregistrement: integer('annee_enregistrement'),
+  categorie: varchar('categorie', { length: 60 }),
+  promoteurNom: varchar('promoteur_nom', { length: 150 }),
+  promoteurSexe: varchar('promoteur_sexe', { length: 10 }),
+  signataireNom: varchar('signataire_nom', { length: 150 }),
+  comptesBancaires: varchar('comptes_bancaires', { length: 400 }),
+  // Procuration · Personne qui signe l'offre à la place du gérant (vide : le gérant signe, pas de procuration)
+  mandataireNom: varchar('mandataire_nom', { length: 150 }),
+  mandataireQualite: varchar('mandataire_qualite', { length: 100 }),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -61,7 +71,7 @@ export const marches = pgTable('marches', {
   autoriteContractante: varchar('autorite_contractante', { length: 255 }).notNull(),
   objetMarche: text('objet_marche').notNull(),
   epicentreExecution: varchar('epicentre_execution', { length: 50 }).notNull(),
-  dateLimiteDepot: timestamp('date_limite_depot').notNull(),
+  dateLimiteDepot: timestamp('date_limite_depot'),
   montantCautionExige: numeric('montant_caution_exige', { precision: 15, scale: 2 }).notNull(),
   statutSoumission: varchar('statut_soumission', { length: 20 }).default('BROUILLON'),
   // Partie 5 du manuel · « À l'attention de » : Personne Responsable des Marchés (facultatif)
@@ -76,6 +86,11 @@ export const marches = pgTable('marches', {
   coefOabHaut: numeric('coef_oab_haut', { precision: 4, scale: 3 }).notNull().default('1.15'),
   // Partie 10 · Matériel exigé par le DAO (JSON : [{ designation, quantite }]), repris à l'import
   materielExige: text('materiel_exige').notNull().default('[]'),
+  // Planning · Délai d'exécution du marché (jours), repris du DAO ou saisi
+  delaiExecutionJours: integer('delai_execution_jours'),
+  // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom
+  daoFichier: varchar('dao_fichier', { length: 100 }),
+  daoNomOrigine: varchar('dao_nom_origine', { length: 150 }),
 });
 
 // Lignes du bordereau des prix de l'offre financière
@@ -209,6 +224,20 @@ export const piecesDossier = pgTable('pieces_dossier', {
   nomOrigine: varchar('nom_origine', { length: 150 }),
   dateExpiration: varchar('date_expiration', { length: 10 }),
 }, (t) => [uniqueIndex('pieces_dossier_marche_code').on(t.marcheId, t.code)]);
+
+// Archives · Dossier monté enregistré (une version figée par enregistrement : ZIP complet)
+export const archivesDossiers = pgTable('archives_dossiers', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  version: integer('version').notNull(),
+  libelle: varchar('libelle', { length: 200 }).notNull().default(''),
+  fichier: varchar('fichier', { length: 150 }).notNull(),
+  taille: integer('taille').notNull(),
+  completude: integer('completude').notNull(),
+  totalTtc: numeric('total_ttc', { precision: 15, scale: 2 }),
+  creeLe: timestamp('cree_le').notNull().defaultNow(),
+});
 
 // Types inférés (lecture / insertion)
 export type Entreprise = typeof entreprises.$inferSelect;

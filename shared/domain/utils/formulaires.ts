@@ -1,0 +1,113 @@
+// Étape 3 · Formulaires de l'entreprise (modèles des dossiers AGRIDI) : contenu pur, sans mise en page
+import { dateEnFrancais } from '@domain/utils/lettrePartie5';
+import { formaterMontant } from '@domain/utils/nombreEnLettres';
+
+export const CODES_FORMULAIRES = ['RENSEIGNEMENTS', 'QUALIFICATION', 'PERSONNEL', 'MARCHES_SIMILAIRES', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'PROVENANCE_MATERIAUX', 'DECLARATION_GARANTIE', 'MATERIEL'] as const;
+export type CodeFormulaire = (typeof CODES_FORMULAIRES)[number];
+
+/** Pièce de la checklist correspondant au formulaire (statut « NÉANT » repris dans le tableau). */
+export const PIECE_DU_FORMULAIRE: Partial<Record<CodeFormulaire, string>> = {
+  PLAN_CHARGE: 'PLAN_CHARGE', MARCHES_RESILIES: 'MARCHES_RESILIES', LITIGES: 'LITIGES', PROVENANCE_MATERIAUX: 'PROVENANCE_MATERIAUX',
+};
+
+export interface DonneesFormulaire {
+  entreprise: {
+    raisonSociale: string; adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null;
+    anneeEnregistrement?: number | null; categorie?: string | null; promoteurNom?: string | null; promoteurSexe?: string | null;
+    signataireNom?: string | null; qualiteSignataire: string | null; statutJeunePme?: boolean;
+  };
+  marche: { numeroDao: string; objetMarche: string; autoriteContractante: string; lot: string | null; nomPrm: string | null };
+  lieu: string;
+  date: string; // AAAA-MM-JJ
+  personnel: { poste: string; nom: string }[];
+  similaires: { reference: string; objet: string; montant: number; annee: number; client: string }[];
+  /** Codes de la checklist déclarés « NÉANT » */
+  neant: string[];
+  /** Étape 4 · Matériel proposé (tableau du DAO rempli avec le parc) */
+  materiel?: { description: string; quantite: number; ageEtat: string; appartenance: string; exige: string }[];
+}
+
+export interface Formulaire {
+  titre: string;
+  /** Paragraphes avant le tableau (puces « a) », texte libre) */
+  paragraphes: string[];
+  tableau?: { entetes: string[]; largeurs: number[]; lignes: string[][]; neant?: boolean };
+  /** Paragraphes après le tableau */
+  suite?: string[];
+}
+
+/** « Lot 1 : Construction… » → « lot 1 » (référence du dossier). */
+export const lotCourt = (lot: string | null) => lot?.match(/lot\s*\d+/i)?.[0].toLowerCase() ?? null;
+
+/** Ligne de référence en tête de chaque formulaire : « Dossier demande de prix n° … pour les … (lot 1). » */
+export function referenceDossier(m: DonneesFormulaire['marche']): string {
+  const num = m.numeroDao.replace(/\s+/g, ' ').trim();
+  const type = /^DPX/i.test(num) ? 'Dossier demande de prix' : /^AO/i.test(num) ? "Dossier d'appel d'offres" : 'Dossier';
+  const ref = num.replace(/^(DPX|AOO|AOR|AOI|DAO)?\s*N\s*[°º]?\s*/i, '');
+  const objet = m.objetMarche.replace(/\s+/g, ' ').trim().replace(/[.;]+$/, '');
+  const lot = lotCourt(m.lot);
+  return `${type} n° : ${ref} pour les ${objet.charAt(0).toLowerCase()}${objet.slice(1)}${lot ? ` (${lot})` : ''}.`;
+}
+
+const ou = (v: string | null | undefined, defaut = '·') => (v && String(v).trim() ? String(v).trim() : defaut);
+
+export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire): Formulaire {
+  const e = d.entreprise;
+  const neant = (piece: string) => d.neant.includes(piece);
+  const tableauNeant = (entetes: string[], largeurs: number[], piece: string): Formulaire['tableau'] =>
+    ({ entetes, largeurs, lignes: neant(piece) ? [entetes.map(() => 'NÉANT')] : [entetes.map(() => ''), entetes.map(() => '')], neant: neant(piece) });
+  switch (code) {
+    case 'RENSEIGNEMENTS':
+      return { titre: 'FORMULAIRE DE RENSEIGNEMENTS SUR LA SOCIÉTÉ', paragraphes: [], tableau: { entetes: ['Rubrique', 'Renseignement'], largeurs: [0.42, 0.58], lignes: [
+        ['1. Nom du Soumissionnaire', e.raisonSociale],
+        ['2. En cas de groupement, noms de tous les membres', 'Néant'],
+        ['3. Pays où le Soumissionnaire est légalement enregistré', `Burkina Faso${e.rccm ? `, RCCM N°${e.rccm}` : ''}`],
+        ['4. Année d’enregistrement du Soumissionnaire', ou(e.anneeEnregistrement ? String(e.anneeEnregistrement) : null)],
+        ['5. Adresse officielle du Soumissionnaire', [e.adresse, e.telephone ? `Tél : ${e.telephone}` : null].filter(Boolean).join(' · ') || '·'],
+        ['6. Représentant dûment habilité', [ou(e.signataireNom), e.telephone ? `Tél : ${e.telephone}` : null, e.email ? `E-mail : ${e.email}` : null].filter(Boolean).join(' · ')],
+        ['7. Catégorie de l’entreprise', ou(e.categorie, e.statutJeunePme ? 'Jeune PME' : '·')],
+        ['8. Promoteur et directeur de l’entreprise', [ou(e.promoteurNom), e.promoteurSexe ? `Sexe : ${e.promoteurSexe}` : null].filter(Boolean).join(' · ')],
+        ['9. IFU', ou(e.ifu)],
+      ] } };
+    case 'QUALIFICATION':
+      return { titre: 'FORMULAIRE DE QUALIFICATION', paragraphes: [
+        'Nous soussignés, certifions exactitude des informations ci-après, attestant que nous remplissons les conditions de qualifications requises pour exécuter le marché, fixées par l’autorité contractante, à savoir :',
+        'a) Nous sommes dûment autorisés par le fabriquant ou le producteur des fournitures pour les fournir au Burkina Faso ;',
+        'b) Nous sommes ou serons (si notre offre est acceptée) représenté par un agent équipé et en mesure de répondre aux besoins en matière d’entretien, de réparations des équipements et de fournitures des pièces détachées ;',
+        'c) Nous remplissons les conditions de capacité technique, financière, personnels ainsi que du matériel demandé pour l’exécution des travaux.',
+      ] };
+    case 'PERSONNEL':
+      return { titre: 'PERSONNEL PROPOSÉ', paragraphes: [], tableau: { entetes: ['N°', 'Personnel'], largeurs: [0.1, 0.9],
+        lignes: d.personnel.length ? d.personnel.map((p, i) => [String(i + 1), `Désignation du poste : ${p.poste}\nNom : ${p.nom}`]) : [['', 'À compléter']] } };
+    case 'MARCHES_SIMILAIRES':
+      return { titre: 'MARCHÉS SIMILAIRES EXÉCUTÉS', paragraphes: [], tableau: { entetes: ['N°', 'Référence du marché', 'Objet', 'Montant (F CFA)', 'Année', 'Maître d’ouvrage'], largeurs: [0.06, 0.2, 0.32, 0.14, 0.08, 0.2],
+        lignes: d.similaires.length ? d.similaires.map((s, i) => [String(i + 1), s.reference, s.objet, formaterMontant(s.montant), String(s.annee), s.client]) : [['', 'NÉANT', '', '', '', '']] } };
+    case 'PLAN_CHARGE':
+      return { titre: 'PLAN DE CHARGE DE L’ENTREPRISE ENTRE LA DATE DE REMISE DES OFFRES ET LES SIX MOIS SUIVANTS', paragraphes: [],
+        tableau: tableauNeant(['N°', 'Description des travaux', 'Durée des travaux', 'Date de début', 'Date de fin', 'Niveau d’exécution'], [0.06, 0.34, 0.15, 0.15, 0.15, 0.15], 'PLAN_CHARGE') };
+    case 'MARCHES_RESILIES':
+      return { titre: 'MARCHÉS RÉSILIÉS AU COURS DES DOUZE (12) DERNIERS MOIS', paragraphes: [],
+        tableau: tableauNeant(['Objet du marché et pays', 'Adresse complète', 'Tous types de marchés, année de résiliation, motifs', 'Montant du marché'], [0.3, 0.2, 0.3, 0.2], 'MARCHES_RESILIES') };
+    case 'LITIGES':
+      return { titre: 'RENSEIGNEMENTS SUR LES LITIGES EN COURS IMPLIQUANT L’ENTREPRISE', paragraphes: [],
+        tableau: tableauNeant(['Autre(s) partie(s)', 'Cause du litige', 'Montant impliqué'], [0.34, 0.33, 0.33], 'LITIGES') };
+    case 'PROVENANCE_MATERIAUX':
+      return { titre: 'FICHE DE PROVENANCE DES MATÉRIAUX À METTRE EN ŒUVRE', paragraphes: [], tableau: { entetes: ['Type de matériaux', 'Origine du matériau', 'Localisation de l’emprunt ou du stock', 'Distance du chantier', 'Conditions de stockage'], largeurs: [0.2, 0.2, 0.22, 0.18, 0.2],
+        lignes: [['Les types de matériaux à utiliser pour l’exécution du marché seront d’origine nationale (Burkina Faso)', '', '', '', '']], neant: true } };
+    case 'MATERIEL':
+      return { titre: 'MATÉRIEL PROPOSÉ POUR L’EXÉCUTION DES TRAVAUX', paragraphes: [], tableau: { entetes: ['N°', 'Description (type, capacité)', 'Quantité', 'Âge et état', 'Appartenance (location ou en propriété)'], largeurs: [0.07, 0.4, 0.11, 0.2, 0.22],
+        lignes: d.materiel?.length ? d.materiel.map((x, i) => [String(i + 1), x.description === 'À compléter' ? `À compléter (exigé : ${x.exige})` : x.description, x.quantite ? String(x.quantite) : '', x.ageEtat, x.appartenance]) : [['', 'À compléter', '', '', '']] } };
+    case 'DECLARATION_GARANTIE':
+      return { titre: 'FORMULAIRE DE DÉCLARATION DE GARANTIE DE SOUMISSION', paragraphes: [
+        // Destinataire du modèle : la Commission d'attribution (et non la PRM, destinataire de la lettre de soumission)
+        `À l’attention de : Monsieur le Président de la Commission d’attribution des marchés de la ${d.marche.autoriteContractante.replace(/\s+/g, ' ').trim()}.`,
+        'Nous soussignés, déclarons que :',
+        '1. Nous reconnaissons que les offres doivent être accompagnées d’une déclaration de garantie de l’offre.',
+        '2. Nous acceptons que nous fassions l’objet d’une suspension du droit de participer à tout appel d’offres en vue d’obtenir un marché de la part de l’Autorité de régulation de la commande publique pour une période de deux années à compter du délai de soumission des offres techniques, si nous n’exécutons pas une des obligations auxquelles nous sommes tenus en vertu de l’Offre, à savoir : a) si nous retirons l’Offre pendant la période de validité que nous avons spécifiée dans le formulaire d’offre ; ou b) si nous étant vu notifier l’acceptation de l’Offre par l’autorité contractante pendant la période de validité, nous (i) ne signons pas le Marché ; ou (ii) ne fournissons pas la garantie de bonne exécution, si nous sommes tenus de le faire ainsi qu’il est prévu dans les Instructions aux candidats.',
+        '3. La présente garantie expirera si le marché ne nous est pas attribué, à la première des dates suivantes : (i) lorsque nous recevons copie de votre notification du nom du soumissionnaire retenu, ou (ii) vingt-huit (28) jours suivant l’expiration de notre Offre.',
+      ] };
+  }
+}
+
+/** Ligne de date en haut à droite : « Ouagadougou, le 5 septembre 2026 ». */
+export const lieuEtDate = (lieu: string, date: string) => `${lieu}, le ${dateEnFrancais(date)}`;

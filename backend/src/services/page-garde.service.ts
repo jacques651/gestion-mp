@@ -1,7 +1,7 @@
 // Partie 10 du manuel (Checklist) · Page de garde du dossier : réglages par marché et PDF (une page A4)
 import { eq } from 'drizzle-orm';
 import PDFDocument from 'pdfkit';
-import { pageDeGardeParDefaut, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
+import { modelePageDeGardeDao, pageDeGardeParDefaut, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
 import { db } from '@backend/db/index';
 import { pagesDeGarde } from '@backend/db/schema';
@@ -25,9 +25,11 @@ export async function enregistrerPageDeGarde(marcheId: number, entrepriseId: num
 }
 
 /** PDF de la page de garde pour une enveloppe (mention), avec ou sans logo. */
-export async function genererPageDeGarde(marcheId: number, entrepriseId: number, mention: MentionPageDeGarde): Promise<Buffer | null> {
+// Étape 4 · « modeleDao » : sans réglages enregistrés, titre et sous-titre du modèle du DAO (« RÉPONSE AU DOSSIER… »)
+export async function genererPageDeGarde(marcheId: number, entrepriseId: number, mention: MentionPageDeGarde, modeleDao = false): Promise<Buffer | null> {
   const d = await getMarcheById(marcheId, entrepriseId);
-  const reglages = await lirePageDeGarde(marcheId, entrepriseId);
+  let reglages = await lirePageDeGarde(marcheId, entrepriseId);
+  if (modeleDao && reglages && d && !(await db.select().from(pagesDeGarde).where(eq(pagesDeGarde.marcheId, marcheId))).length) reglages = { ...reglages, ...modelePageDeGardeDao(d.marche) };
   const entreprise = await getEntreprise(entrepriseId);
   if (!d || !reglages || !entreprise) return null;
   const m = d.marche;
@@ -66,7 +68,7 @@ export async function genererPageDeGarde(marcheId: number, entrepriseId: number,
     doc.font('Helvetica-Bold').fontSize(14).text(entreprise.raisonSociale.toUpperCase(), { width: largeur, align: 'center' });
     doc.font('Helvetica').fontSize(10).text([entreprise.adresse, entreprise.telephone, entreprise.email].filter(Boolean).join(' · ') || ' ', { width: largeur, align: 'center' });
     doc.text(`IFU : ${entreprise.ifu}${entreprise.rccm ? ` · RCCM : ${entreprise.rccm}` : ''}`, { width: largeur, align: 'center' });
-    doc.moveDown(1).fontSize(10).fillColor('#475569').text(`Date limite de dépôt : ${dateEnFrancais(m.dateLimiteDepot.slice(0, 10))}`, { width: largeur, align: 'center' });
+    if (m.dateLimiteDepot) doc.moveDown(1).fontSize(10).fillColor('#475569').text(`Date limite de dépôt : ${dateEnFrancais(m.dateLimiteDepot.slice(0, 10))}`, { width: largeur, align: 'center' });
     doc.end();
   });
 }

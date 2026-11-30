@@ -17,6 +17,7 @@ import { groupementsRoutes } from '@backend/routes/groupements.routes';
 import { daoImportRoutes } from '@backend/routes/dao-import.routes';
 import { donneesRequisesRoutes } from '@backend/routes/donnees-requises.routes';
 import { expertsRoutes } from '@backend/routes/experts.routes';
+import { archivesRoutes } from '@backend/routes/archives.routes';
 import { checklistRoutes } from '@backend/routes/checklist.routes';
 import { referencesRoutes } from '@backend/routes/references.routes';
 import { pageGardeRoutes } from '@backend/routes/page-garde.routes';
@@ -90,6 +91,8 @@ await app.register(async (protege) => {
   await protege.register(referencesRoutes);
   // Étape 1 · Checklist du dossier et alertes de complétude
   await protege.register(checklistRoutes);
+  // Archives · Dossiers montés enregistrés et DAO d'origine
+  await protege.register(archivesRoutes);
 });
 
 // Contrôle de santé

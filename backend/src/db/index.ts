@@ -184,6 +184,8 @@ const SCHEMA_SQL = `
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS banque_caution VARCHAR(100);
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS qualite_signataire VARCHAR(100);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS nom_prm VARCHAR(255);
+    -- Date limite de dépôt facultative (souvent inconnue à l'import du DAO)
+    ALTER TABLE marches ALTER COLUMN date_limite_depot DROP NOT NULL;
     -- Partie 8 : groupements d'entreprises
     CREATE TABLE IF NOT EXISTS groupements (
       id SERIAL PRIMARY KEY,
@@ -265,6 +267,32 @@ const SCHEMA_SQL = `
     ALTER TABLE lignes_offre_financiere ALTER COLUMN quantite TYPE NUMERIC(14,3);
     -- Partie 4 : en-tête personnalisé ; Partie 9 : options du CV ; Partie 10 : matériel exigé par le DAO
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS entete_texte VARCHAR(400);
+    -- Étape 3 : renseignements sur la société, signataire et comptes bancaires (pied de page)
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS annee_enregistrement INTEGER;
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS categorie VARCHAR(60);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS promoteur_nom VARCHAR(150);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS promoteur_sexe VARCHAR(10);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS signataire_nom VARCHAR(150);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS comptes_bancaires VARCHAR(400);
+    -- Documents générés : délai d'exécution (planning) et mandataire (procuration)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS delai_execution_jours INTEGER;
+    -- Archives : DAO d'origine du marché et versions enregistrées du dossier monté
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS dao_fichier VARCHAR(100);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS dao_nom_origine VARCHAR(150);
+    CREATE TABLE IF NOT EXISTS archives_dossiers (
+      id SERIAL PRIMARY KEY,
+      marche_id INTEGER NOT NULL REFERENCES marches(id),
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      version INTEGER NOT NULL,
+      libelle VARCHAR(200) NOT NULL DEFAULT '',
+      fichier VARCHAR(150) NOT NULL,
+      taille INTEGER NOT NULL,
+      completude INTEGER NOT NULL,
+      total_ttc NUMERIC(15,2),
+      cree_le TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS mandataire_nom VARCHAR(150);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS mandataire_qualite VARCHAR(100);
     -- Inscription simplifiée : IFU facultatif (NULL autorisé plusieurs fois malgré UNIQUE en PostgreSQL)
     ALTER TABLE entreprises ALTER COLUMN ifu DROP NOT NULL;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS materiel_exige TEXT NOT NULL DEFAULT '[]';

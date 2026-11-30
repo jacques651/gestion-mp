@@ -26,11 +26,15 @@ export function BandeauPrix({ marche, totauxLignesHT, regimeImposition, financem
   const [bas, setBas] = useState('');
   const [haut, setHaut] = useState('');
   const [moyenneP, setMoyenneP] = useState('');
+  const [delai, setDelai] = useState('');
+  const [dateDepot, setDateDepot] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
   useEffect(() => {
     setPrev(marche.montantPrevisionnelHT ? String(marche.montantPrevisionnelHT) : '');
     setBas(String(marche.coefOabBas));
     setHaut(String(marche.coefOabHaut));
+    setDelai(marche.delaiExecutionJours ? String(marche.delaiExecutionJours) : '');
+    setDateDepot(marche.dateLimiteDepot ? marche.dateLimiteDepot.slice(0, 10) : '');
   }, [marche]);
 
   // P : moyenne des offres, inconnue avant l'ouverture des plis (on prend notre offre si non saisie)
@@ -84,6 +88,14 @@ export function BandeauPrix({ marche, totauxLignesHT, regimeImposition, financem
           <label className="text-tk-muted">Coefficient haut
             <input inputMode="decimal" className={`${champ} mt-1`} value={haut} onChange={(e) => setHaut(e.target.value)}
               onBlur={() => void enregistrer({ coefOabHaut: nombre(haut) })} /></label>
+          {/* Planning · délai d'exécution du marché */}
+          <label className="text-tk-muted">Délai d’exécution (jours)
+            <input type="number" min={1} className={`${champ} mt-1`} value={delai} onChange={(e) => setDelai(e.target.value)}
+              onBlur={() => void enregistrer({ delaiExecutionJours: delai.trim() ? Number(delai) : null })} /></label>
+          {/* Date limite facultative à la création : renseignable ici dès qu'elle est connue */}
+          <label className="text-tk-muted">Date limite de dépôt
+            <input type="date" className={`${champ} mt-1`} value={dateDepot} onChange={(e) => setDateDepot(e.target.value)}
+              onBlur={() => void enregistrer({ dateLimiteDepot: dateDepot ? `${dateDepot}T09:00` : null })} /></label>
           <div className="text-xs text-tk-muted">
             M = 0,6 E + 0,4 P{oab.moyennePonderee !== null && <> = {fcfa(oab.moyennePonderee)}</>}<br />
             {oab.borneBasse !== null && <>Bornes : {fcfa(oab.borneBasse)} à {fcfa(oab.borneHaute!)}</>}

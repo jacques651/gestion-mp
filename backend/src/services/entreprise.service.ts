@@ -11,6 +11,9 @@ const colonnes = {
   adresse: entreprises.adresse, telephone: entreprises.telephone, email: entreprises.email,
   banqueCaution: entreprises.banqueCaution, qualiteSignataire: entreprises.qualiteSignataire,
   enteteTexte: entreprises.enteteTexte,
+  anneeEnregistrement: entreprises.anneeEnregistrement, categorie: entreprises.categorie, promoteurNom: entreprises.promoteurNom,
+  promoteurSexe: entreprises.promoteurSexe, signataireNom: entreprises.signataireNom, comptesBancaires: entreprises.comptesBancaires,
+  mandataireNom: entreprises.mandataireNom, mandataireQualite: entreprises.mandataireQualite,
 };
 
 export async function getEntreprise(id: number): Promise<EntrepriseDetail | null> {
@@ -28,6 +31,7 @@ export class ErreurIfuDejaUtilise extends Error {
 
 const LIMITES: Record<string, number> = {
   raisonSociale: 255, ifu: 50, rccm: 50, adresse: 255, telephone: 50, email: 100, banqueCaution: 100, qualiteSignataire: 100, enteteTexte: 400,
+  categorie: 60, promoteurNom: 150, promoteurSexe: 10, signataireNom: 150, comptesBancaires: 400, mandataireNom: 150, mandataireQualite: 100,
 };
 
 export function validerMiseAJour(d: MiseAJourEntreprise): string[] {
@@ -39,6 +43,8 @@ export function validerMiseAJour(d: MiseAJourEntreprise): string[] {
   if (d.raisonSociale !== undefined && !String(d.raisonSociale).trim()) p.push('raison sociale obligatoire');
   if (d.ifu !== undefined && !String(d.ifu).trim()) p.push('IFU obligatoire');
   if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) p.push('email invalide');
+  // Étape 3 · Année d'enregistrement plausible
+  if (d.anneeEnregistrement !== undefined && d.anneeEnregistrement !== null && (!Number.isInteger(d.anneeEnregistrement) || d.anneeEnregistrement < 1900 || d.anneeEnregistrement > new Date().getFullYear())) p.push('année d’enregistrement invalide');
   if (d.regimeImposition !== undefined && d.regimeImposition !== 'RNI' && d.regimeImposition !== 'CSI') p.push('régime RNI ou CSI');
   return p;
 }
@@ -50,6 +56,10 @@ export async function majEntreprise(id: number, d: MiseAJourEntreprise): Promise
     ifu: typeof d.ifu === 'string' ? d.ifu.trim().toUpperCase() : undefined,
     rccm: texte(d.rccm), adresse: texte(d.adresse), telephone: texte(d.telephone), email: texte(d.email),
     banqueCaution: texte(d.banqueCaution), qualiteSignataire: texte(d.qualiteSignataire), enteteTexte: texte(d.enteteTexte),
+    categorie: texte(d.categorie), promoteurNom: texte(d.promoteurNom), promoteurSexe: texte(d.promoteurSexe),
+    signataireNom: texte(d.signataireNom), comptesBancaires: texte(d.comptesBancaires),
+    mandataireNom: texte(d.mandataireNom), mandataireQualite: texte(d.mandataireQualite),
+    anneeEnregistrement: d.anneeEnregistrement === null ? null : typeof d.anneeEnregistrement === 'number' ? d.anneeEnregistrement : undefined,
     regimeImposition: d.regimeImposition, statutJeunePme: typeof d.statutJeunePme === 'boolean' ? d.statutJeunePme : undefined,
   };
   // Seules les clés réellement fournies sont modifiées

@@ -12,7 +12,9 @@ export function typeMarche(objet: string): TypeMarche {
 }
 
 /** Urgent : date limite dans 7 jours au plus ; à venir : plus tard ; dépassée : passée. */
-export function echeance(dateLimiteIso: string, maintenant = new Date(), joursUrgent = 7): Echeance {
+export function echeance(dateLimiteIso: string | null, maintenant = new Date(), joursUrgent = 7): Echeance {
+  // Date limite non renseignée : marché à venir (aucune urgence calculable)
+  if (!dateLimiteIso) return 'A_VENIR';
   const ecart = new Date(dateLimiteIso).getTime() - maintenant.getTime();
   if (ecart < 0) return 'DEPASSEE';
   return ecart <= joursUrgent * 86_400_000 ? 'URGENT' : 'A_VENIR';
@@ -21,7 +23,7 @@ export function echeance(dateLimiteIso: string, maintenant = new Date(), joursUr
 export interface FiltresSoumissions { statut?: string; type?: TypeMarche | ''; echeance?: Echeance | ''; autorite?: string }
 
 /** Marchés qui respectent tous les filtres renseignés (un filtre vide ne filtre rien). */
-export function filtrerSoumissions<T extends { statutSoumission: string | null; objetMarche: string; dateLimiteDepot: string; autoriteContractante: string }>(
+export function filtrerSoumissions<T extends { statutSoumission: string | null; objetMarche: string; dateLimiteDepot: string | null; autoriteContractante: string }>(
   marches: T[], f: FiltresSoumissions, maintenant = new Date(),
 ): T[] {
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();

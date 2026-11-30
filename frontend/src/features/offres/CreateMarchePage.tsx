@@ -23,14 +23,14 @@ export function CreateMarchePage() {
     e.preventDefault();
     setErreur(null);
     // Date seule : on retient la fin de journée (23 h 59) comme heure limite de dépôt
-    if (!f.dateLimite || f.dateLimite < aujourdhui()) return setErreur('La date limite de dépôt doit être aujourd’hui ou plus tard.');
+    if (f.dateLimite && f.dateLimite < aujourdhui()) return setErreur('La date limite de dépôt doit être aujourd’hui ou plus tard.');
     const caution = Number(f.montantCautionExige);
     if (!(caution > 0)) return setErreur('Le montant de la caution doit être positif.');
     setEnCours(true);
     try {
       const m = await creerMarche({
         objetMarche: f.objetMarche, numeroDao: f.numeroDao, autoriteContractante: f.autoriteContractante,
-        epicentreExecution: f.epicentreExecution, dateLimiteDepot: `${f.dateLimite}T23:59`, montantCautionExige: caution,
+        epicentreExecution: f.epicentreExecution, dateLimiteDepot: f.dateLimite ? `${f.dateLimite}T23:59` : null, montantCautionExige: caution,
         nomPrm: f.nomPrm,
       });
       navigate(`/marches/${m.id}`);
@@ -55,7 +55,7 @@ export function CreateMarchePage() {
           <input required className={`${champ} mt-1`} placeholder="AOO N°2026-042" value={f.numeroDao} onChange={maj('numeroDao')} />
         </label>
         <label className="text-sm text-tk-muted">Date limite de dépôt
-          <input required type="date" min={aujourdhui()} className={`${champ} mt-1`} value={f.dateLimite} onChange={maj('dateLimite')} />
+          <input type="date" min={aujourdhui()} className={`${champ} mt-1`} value={f.dateLimite} onChange={maj('dateLimite')} />
         </label>
         <label className="text-sm text-tk-muted md:col-span-2">Autorité contractante
           {/* Partie 3.1 · 255 caractères au plus (colonne de la base), compteur visible */}

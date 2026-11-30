@@ -5,6 +5,10 @@ import { creerMarche, getMarcheById, majParametresMarche, validerParametres, tro
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import { genererLettreSoumission } from '@backend/services/pdf.service';
 import { genererBpuPdf, genererDqePdf } from '@backend/services/offre-financiere.service';
+import { genererFormulairesPdf } from '@backend/services/formulaires.service';
+import { assemblerDossier } from '@backend/services/assemblage.service';
+import { DOCUMENTS_GENERES, genererDocumentPdf, type DocumentGenere } from '@backend/services/documents.service';
+import { CODES_FORMULAIRES, type CodeFormulaire } from '@domain/utils/formulaires';
 import { enregistrerLettre, listerLettres } from '@backend/services/lettres-generees.service';
 import { genererDossierComplet } from '@backend/services/dossier.service';
 import { appliquerRabaisUniforme, ajouterLigne, listerLignes, marcheDeLEntreprise, modifierLigne, supprimerLigne, validerModificationLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
@@ -107,6 +111,38 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     // Étape 2 · Modèle de lettre, rabais, additifs et date
     modele: (['AUTO', 'MANUEL', 'DPX'].includes(q.modele ?? '') ? q.modele : 'AUTO') as 'AUTO' | 'MANUEL' | 'DPX',
     rabais: q.rabais?.slice(0, 300), additifs: q.additifs?.slice(0, 100), date: q.date?.slice(0, 10),
+  });
+
+  // Étape 4 · Dossier final en un seul PDF : ?offre=TECHNIQUE|FINANCIERE&exemplaire=ORIGINAL|COPIE
+  // L'en-tête X-Pieces-Manquantes donne le nombre de pages « PIÈCE À JOINDRE » insérées
+  app.get<{ Params: { id: string }; Querystring: QueryLettre & { offre?: string; exemplaire?: string } }>('/api/marches/:id/dossier-final.pdf', async (req, reply) => {
+    const offre = (req.query.offre ?? 'TECHNIQUE').toUpperCase();
+    const exemplaire = (req.query.exemplaire ?? 'ORIGINAL').toUpperCase();
+    if (offre !== 'TECHNIQUE' && offre !== 'FINANCIERE') return reply.code(400).send({ erreur: 'Offre : TECHNIQUE ou FINANCIERE.' });
+    if (exemplaire !== 'ORIGINAL' && exemplaire !== 'COPIE') return reply.code(400).send({ erreur: 'Exemplaire : ORIGINAL ou COPIE.' });
+    const r = await assemblerDossier(Number(req.params.id), entrepriseCourante(req), offre, exemplaire, optionsLettre(req, req.query));
+    if (!r.ok) return reply.code(r.statut).send({ erreur: r.erreur });
+    return reply.header('Content-Type', 'application/pdf').header('X-Pieces-Manquantes', String(r.manques.length))
+      .header('Content-Disposition', `attachment; filename="${r.nomFichier}"`).send(r.pdf);
+  });
+
+  // Documents rédigés par l'entreprise, générés : engagement de déontologie, procuration, méthodologie, planning
+  app.get<{ Params: { id: string; code: string }; Querystring: { lieu?: string; date?: string } }>('/api/marches/:id/documents/:code.pdf', async (req, reply) => {
+    const code = req.params.code.toUpperCase();
+    if (!(DOCUMENTS_GENERES as readonly string[]).includes(code)) return reply.code(400).send({ erreur: 'Document inconnu.' });
+    const pdf = await genererDocumentPdf(Number(req.params.id), entrepriseCourante(req), code as DocumentGenere, { lieu: req.query.lieu?.slice(0, 80), date: req.query.date?.slice(0, 10) });
+    if (!pdf) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${code.toLowerCase()}-${req.params.id}.pdf"`).send(pdf);
+  });
+
+  // Étape 3 · Formulaires de l'entreprise sur papier en-tête : tous (formulaires.pdf) ou un seul (?code=LITIGES)
+  app.get<{ Params: { id: string }; Querystring: { code?: string; lieu?: string; date?: string } }>('/api/marches/:id/formulaires.pdf', async (req, reply) => {
+    const code = req.query.code?.toUpperCase();
+    if (code && !(CODES_FORMULAIRES as readonly string[]).includes(code)) return reply.code(400).send({ erreur: 'Formulaire inconnu.' });
+    const pdf = await genererFormulairesPdf(Number(req.params.id), entrepriseCourante(req), code ? [code as CodeFormulaire] : CODES_FORMULAIRES,
+      { lieu: req.query.lieu?.slice(0, 80), date: req.query.date?.slice(0, 10) });
+    if (!pdf) return reply.code(404).send({ erreur: 'Marché introuvable.' });
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="formulaires-${(code ?? 'entreprise').toLowerCase()}-${req.params.id}.pdf"`).send(pdf);
   });
 
   // Étape 2 · DQE et BPU au format des dossiers réels (PDF)

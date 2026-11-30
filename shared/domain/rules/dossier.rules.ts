@@ -15,7 +15,11 @@ export const LIBELLES_PARTIE: Record<PartieDossier, string> = {
  * NEANT : formulaire qui peut être déclaré « NÉANT » ou joint.
  */
 export type NaturePiece = 'GENEREE' | 'JOINTE' | 'NEANT';
-export interface DefinitionPiece { code: string; partie: PartieDossier; libelle: string; nature: NaturePiece; lien?: string; facultative?: boolean }
+export interface DefinitionPiece {
+  code: string; partie: PartieDossier; libelle: string; nature: NaturePiece; lien?: string; facultative?: boolean;
+  /** Document généré que l'entreprise peut remplacer par son propre fichier */
+  remplacable?: boolean;
+}
 
 export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'GARDE_TECHNIQUE', partie: 'GARDE', libelle: 'Page de garde · offre technique', nature: 'GENEREE', lien: '/page-de-garde' },
@@ -33,10 +37,11 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'DIPLOMES', partie: 'PERSONNEL', libelle: 'Diplômes du personnel', nature: 'GENEREE', lien: '/experts' },
   { code: 'MATERIEL', partie: 'MATERIEL', libelle: 'Matériel affecté (tableau du DAO)', nature: 'GENEREE', lien: '/materiel' },
   { code: 'MATERIEL_JUSTIFICATIFS', partie: 'MATERIEL', libelle: 'Justificatifs du matériel', nature: 'GENEREE', lien: '/materiel' },
-  { code: 'METHODOLOGIE', partie: 'ENTREPRISE', libelle: 'Méthodologie d’exécution', nature: 'JOINTE' },
-  { code: 'PLANNING', partie: 'ENTREPRISE', libelle: 'Planning d’exécution', nature: 'JOINTE' },
-  { code: 'PROCURATION', partie: 'ENTREPRISE', libelle: 'Procuration écrite du signataire', nature: 'JOINTE', facultative: true },
-  { code: 'ENGAGEMENT_DEONTOLOGIE', partie: 'ENTREPRISE', libelle: 'Lettre d’engagement et de déontologie', nature: 'JOINTE' },
+  // Documents rédigés par l'entreprise : générés automatiquement, remplaçables par un fichier de l'entreprise
+  { code: 'METHODOLOGIE', partie: 'ENTREPRISE', libelle: 'Méthodologie d’exécution', nature: 'GENEREE', remplacable: true },
+  { code: 'PLANNING', partie: 'ENTREPRISE', libelle: 'Planning d’exécution', nature: 'GENEREE', remplacable: true },
+  { code: 'PROCURATION', partie: 'ENTREPRISE', libelle: 'Procuration écrite du signataire', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
+  { code: 'ENGAGEMENT_DEONTOLOGIE', partie: 'ENTREPRISE', libelle: 'Lettre d’engagement et de déontologie', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
   { code: 'CERTIFICAT_VISITE', partie: 'EXTERNES', libelle: 'Certificat de visite de site', nature: 'JOINTE', facultative: true },
   { code: 'RECU_ACHAT', partie: 'EXTERNES', libelle: 'Reçu d’achat du DAO', nature: 'JOINTE' },
   { code: 'PLANS', partie: 'EXTERNES', libelle: 'Plans', nature: 'JOINTE', facultative: true },
@@ -53,7 +58,15 @@ export interface SaisiePiece { code: string; statut: 'JOINTE' | 'NEANT' | 'NON_E
 /** Données nécessaires au calcul (rassemblées par le serveur, isolées par entreprise). */
 export interface EtatDonneesDossier {
   dateLimite: string; // AAAA-MM-JJ
-  entreprise: { ifu: string | null; adresse: string | null; telephone: string | null; email: string | null; rccm: string | null; qualiteSignataire: string | null };
+  entreprise: {
+    ifu: string | null; adresse: string | null; telephone: string | null; email: string | null; rccm: string | null; qualiteSignataire: string | null;
+    /** Étape 3 · Contrôlés seulement s'ils sont fournis (undefined : non suivis) */
+    anneeEnregistrement?: string | null; signataireNom?: string | null;
+    /** Procuration · vide ou null : le gérant signe lui-même, procuration non exigée */
+    mandataireNom?: string | null;
+  };
+  /** Planning · délai d'exécution du marché (undefined : non suivi) */
+  delaiJours?: number | null;
   secop: { manquantes: TypePiece[]; expirees: TypePiece[] };
   lignes: { nombre: number; sansPrix: number };
   experts: { nombre: number; sansDiplome: number; alertesNonIgnorees: number };
@@ -69,6 +82,7 @@ export interface ElementChecklist {
   lien?: string;
   facultative?: boolean;
   nomOrigine?: string | null;
+  remplacable?: boolean;
 }
 
 export interface ChecklistDossier { elements: ElementChecklist[]; pourcentage: number; aCompleter: number; complet: boolean }
@@ -86,14 +100,14 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
     return ok;
   }
   const champsEntreprise = (champs: (keyof EtatDonneesDossier['entreprise'])[]) => {
-    const LIB: Record<string, string> = { ifu: 'IFU', adresse: 'adresse', telephone: 'téléphone', email: 'email', rccm: 'RCCM', qualiteSignataire: 'qualité du signataire' };
-    const vides = champs.filter((k) => !e.entreprise[k]?.trim());
+    const LIB: Record<string, string> = { ifu: 'IFU', adresse: 'adresse', telephone: 'téléphone', email: 'email', rccm: 'RCCM', qualiteSignataire: 'qualité du signataire', anneeEnregistrement: 'année d’enregistrement', signataireNom: 'nom du signataire' };
+    const vides = champs.filter((k) => e.entreprise[k] !== undefined && !e.entreprise[k]?.trim());
     return vides.length ? manque(`À saisir dans « Mon entreprise » : ${vides.map((k) => LIB[k]).join(', ')}.`) : ok;
   };
   switch (code) {
     case 'GARDE_TECHNIQUE': case 'GARDE_FINANCIERE': return champsEntreprise(['ifu']);
-    case 'FORM_RENSEIGNEMENTS': return champsEntreprise(['ifu', 'rccm', 'adresse', 'telephone', 'email']);
-    case 'FORM_QUALIFICATION': return champsEntreprise(['qualiteSignataire']);
+    case 'FORM_RENSEIGNEMENTS': return champsEntreprise(['ifu', 'rccm', 'adresse', 'telephone', 'email', 'anneeEnregistrement', 'signataireNom']);
+    case 'FORM_QUALIFICATION': return champsEntreprise(['qualiteSignataire', 'signataireNom']);
     case 'REFERENCES': return e.references ? ok : manque('Aucun marché similaire saisi.');
     case 'PERSONNEL':
       if (!e.experts.nombre) return manque('Aucun expert enregistré.');
@@ -101,8 +115,16 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
     case 'DIPLOMES': return !e.experts.nombre ? manque('Aucun expert enregistré.') : e.experts.sansDiplome ? manque(`${pluriel(e.experts.sansDiplome, 'diplôme')} à joindre.`) : ok;
     case 'MATERIEL':
       if (!e.materiel.exige) return manque('Liste du matériel exigé par le DAO vide : à vérifier sur le Détail marché.');
-      return e.materiel.manques ? manque(`${pluriel(e.materiel.manques, 'matériel exigé')} non couvert${e.materiel.manques > 1 ? 's' : ''}.`) : ok;
+      return e.materiel.manques ? manque(e.materiel.manques > 1 ? `${e.materiel.manques} matériels exigés non couverts par votre parc.` : '1 matériel exigé non couvert par votre parc.') : ok;
     case 'MATERIEL_JUSTIFICATIFS': return e.materiel.sansJustificatif ? manque(`${pluriel(e.materiel.sansJustificatif, 'matériel')} sans justificatif (facture, carte grise ou mise à disposition).`) : ok;
+    case 'ENGAGEMENT_DEONTOLOGIE': return champsEntreprise(['signataireNom', 'qualiteSignataire']);
+    case 'METHODOLOGIE': return e.lignes.nombre ? ok : manque('Aucune ligne dans l’offre financière : les sections suivent les chapitres du DQE.');
+    case 'PLANNING':
+      if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
+      return e.delaiJours === null ? manque('Délai d’exécution à saisir (paramètres de prix du Détail marché).') : ok;
+    case 'PROCURATION':
+      // Le gérant signe lui-même : pas de procuration
+      return e.entreprise.mandataireNom === undefined || e.entreprise.mandataireNom?.trim() ? champsEntreprise(['signataireNom']) : { statut: 'NON_EXIGEE', message: '' };
     case 'LETTRE_SOUMISSION':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
       return champsEntreprise(['ifu', 'adresse', 'telephone', 'qualiteSignataire']);
@@ -120,7 +142,9 @@ export function evaluerDossier(e: EtatDonneesDossier): ChecklistDossier {
     const s = saisie.get(d.code);
     const base = { code: d.code, partie: d.partie, libelle: d.libelle, nature: d.nature, lien: d.lien, facultative: d.facultative, nomOrigine: s?.nomOrigine ?? null };
     if (s?.statut === 'NON_EXIGEE') return { ...base, statut: 'NON_EXIGEE', message: '' };
-    if (d.nature === 'GENEREE') return { ...base, ...manqueGeneree(d.code, e) };
+    // Document généré remplacé par le fichier de l'entreprise
+    if (d.nature === 'GENEREE' && d.remplacable && s?.statut === 'JOINTE') return { ...base, statut: 'OK', message: '', remplacable: true };
+    if (d.nature === 'GENEREE') return { ...base, ...manqueGeneree(d.code, e), remplacable: d.remplacable };
     if (s?.statut === 'NEANT' && d.nature === 'NEANT') return { ...base, statut: 'NEANT', message: '' };
     if (s?.statut === 'JOINTE') {
       if (s.dateExpiration && s.dateExpiration < e.dateLimite) return { ...base, statut: 'EXPIREE', message: `Expire le ${s.dateExpiration}, avant la date limite de dépôt : à renouveler.` };

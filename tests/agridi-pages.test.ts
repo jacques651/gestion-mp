@@ -57,3 +57,38 @@ describe('Étape 1 · Complétude du dossier', () => {
     expect(r.map((x) => x.marche.id)).toEqual([1]);
   });
 });
+
+describe('Étape 3 · Pages', () => {
+  it('renseignements de la société et formulaires du marché', async () => {
+    const { RenseignementsSociete } = await import('@frontend/features/parametres/RenseignementsSociete');
+    const { FormulairesEntreprise } = await import('@frontend/features/dossier/FormulairesEntreprise');
+    const html = rendre(createElement('div', null, createElement(RenseignementsSociete), createElement(FormulairesEntreprise, { marcheId: 1, onErreur: () => undefined })));
+    for (const t of ['Nom du signataire (gérant)', 'Année d’enregistrement', 'Catégorie de l’entreprise', 'Sexe du promoteur', 'Comptes bancaires',
+      'Tous les formulaires (PDF)', 'Renseignements sur la société', 'Plan de charge', 'Déclaration de garantie']) expect(html).toContain(t);
+  });
+});
+
+describe('Étape 4 · Dossier final', () => {
+  it('quatre boutons : offre technique et financière, ORIGINAL et COPIE', async () => {
+    const { DossierFinal } = await import('@frontend/features/dossier/DossierFinal');
+    const html = renderToStaticMarkup(createElement(DossierFinal, { marcheId: 1, onErreur: () => undefined }));
+    for (const t of ['Dossier final (PDF à imprimer)', 'Offre technique · ORIGINAL', 'Offre technique · COPIE', 'Offre financière · ORIGINAL', 'Offre financière · COPIE', 'PIÈCE À JOINDRE']) expect(html).toContain(t);
+  });
+});
+
+describe('Archives · Dossiers montés', () => {
+  it('Détail marché et page Dossiers', async () => {
+    const { ArchivesMarche, ArchivesEntreprise } = await import('@frontend/features/dossiers/ArchivesMarche');
+    const arch = [{ id: 1, marcheId: 2, numeroDao: 'DPX N°2026-003', objetMarche: 'Travaux', version: 1, libelle: 'Avant dépôt', taille: 250000, completude: 92, totalTTC: 1000, creeLe: '2026-11-29T10:00:00Z' }];
+    const html = rendre(createElement('div', null, createElement(ArchivesMarche, { marcheId: 2, daoNomOrigine: 'DAO AGRIDI.docx', initiales: arch, onErreur: () => undefined }), createElement(ArchivesEntreprise, { initiales: arch })));
+    for (const t of ['Enregistrer le dossier monté', 'DAO AGRIDI.docx', 'Version 1', 'Avant dépôt', '92 %', '244 Ko', 'Dossiers montés enregistrés', 'DPX N°2026-003']) expect(html).toContain(t);
+  });
+});
+
+describe('Pages pleine largeur', () => {
+  it('chaque page occupe toute la zone de contenu', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(new URL('../frontend/src/index.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/main > \*\s*\{\s*max-width: none !important;\s*width: 100%;/);
+  });
+});

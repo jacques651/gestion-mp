@@ -30,7 +30,7 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
     ev.preventDefault();
     setErreur(null);
     // Contrôles côté client (repris côté serveur)
-    if (new Date(f.dateLimiteDepot).getTime() <= Date.now()) return setErreur('La date limite de dépôt doit être dans le futur.');
+    if (f.dateLimiteDepot && new Date(f.dateLimiteDepot).getTime() <= Date.now()) return setErreur('La date limite de dépôt doit être dans le futur.');
     const caution = Number(f.montantCautionExige);
     if (!(caution > 0)) return setErreur('Le montant de la caution doit être positif.');
     setEnCours(true);
@@ -71,8 +71,8 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
             {EPICENTRES.map((ep) => <option key={ep}>{ep}</option>)}
           </select>
         </label>
-        <label className="text-sm text-tk-muted">Date limite de dépôt
-          <input required type="datetime-local" min={maintenantLocal()} className={`${champ} mt-1`} value={f.dateLimiteDepot} onChange={maj('dateLimiteDepot')} />
+        <label className="text-sm text-tk-muted">Date limite de dépôt (facultatif)
+          <input type="datetime-local" min={maintenantLocal()} className={`${champ} mt-1`} value={f.dateLimiteDepot} onChange={maj('dateLimiteDepot')} />
         </label>
         <label className="text-sm text-tk-muted">Caution exigée (FCFA)
           <input required type="number" min={1} className={`${champ} mt-1`} value={f.montantCautionExige} onChange={maj('montantCautionExige')} />

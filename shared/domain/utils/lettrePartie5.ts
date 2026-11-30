@@ -1,5 +1,6 @@
 // Partie 5 du manuel · Texte de la lettre de soumission (fonction pure, sans mise en page)
 // Le texte reprend mot pour mot le modèle du manuel ; seules les zones [entre crochets] sont remplacées.
+import { dateReference } from '@domain/utils/texte';
 import { formaterMontant, nombreEnLettres } from '@domain/utils/nombreEnLettres';
 import { calculerTVA, type RegimeImposition } from '@domain/rules/fiscalite.rules';
 
@@ -121,7 +122,7 @@ export function montantsLettre(totauxLignesHT: number[], regimeImposition: strin
 /** Données de la lettre à partir de la fiche entreprise, du marché et des options du formulaire. */
 export function preparerLettrePartie5(
   entreprise: DonneesLettrePartie5['entreprise'] & { regimeImposition: string },
-  marche: { numeroDao: string; autoriteContractante: string; objetMarche: string; nomPrm: string | null; dateLimiteDepot: string; montantCautionExige: number },
+  marche: { numeroDao: string; autoriteContractante: string; objetMarche: string; nomPrm: string | null; dateLimiteDepot: string | null; montantCautionExige: number },
   totauxLignesHT: number[],
   o: OptionsLettrePartie5,
   signataireParDefaut: string | null,
@@ -132,7 +133,7 @@ export function preparerLettrePartie5(
     signataireNom: o.signataireNom?.trim() || signataireParDefaut,
     marche: {
       numeroDao: marche.numeroDao, autoriteContractante: marche.autoriteContractante, objetMarche: marche.objetMarche,
-      nomPrm: marche.nomPrm, dateDepot: marche.dateLimiteDepot.slice(0, 10), montantCaution: marche.montantCautionExige,
+      nomPrm: marche.nomPrm, dateDepot: dateReference(marche.dateLimiteDepot) /* date du jour si non connue */, montantCaution: marche.montantCautionExige,
     },
     totalHT, tva, totalTTC,
     validiteJours: o.validiteJours && o.validiteJours > 0 ? Math.round(o.validiteJours) : 90,

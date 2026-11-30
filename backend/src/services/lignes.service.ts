@@ -82,7 +82,8 @@ export function validerLigne(d: Partial<NouvelleLigneData>): string[] {
   const p: string[] = [];
   if (!d.mercurialeArticleId && !d.codeArticle?.trim() && !d.designation?.trim()) p.push('article obligatoire');
   if (typeof d.quantite !== 'number' || !(d.quantite > 0)) p.push('quantité positive obligatoire');
-  if (typeof d.prixUnitaireHT !== 'number' || !(d.prixUnitaireHT > 0)) p.push('prix unitaire positif obligatoire');
+  // Import DAO · prix 0 accepté à la création : ligne « à chiffrer », signalée par la checklist
+  if (typeof d.prixUnitaireHT !== 'number' || !Number.isFinite(d.prixUnitaireHT) || d.prixUnitaireHT < 0) p.push('prix unitaire positif ou nul obligatoire');
   return p;
 }
 
@@ -90,7 +91,8 @@ export function validerLigne(d: Partial<NouvelleLigneData>): string[] {
 // Partie 6 · utiliserMercuriale = false : prix libre, aucun rapprochement ni alerte (statut CONFORME)
 export async function ajouterLigne(marcheId: number, epicentre: string, d: NouvelleLigneData, utiliserMercuriale = true): Promise<LigneOffreVue> {
   const article = utiliserMercuriale ? await trouverArticle(d, epicentre) : undefined;
-  const statut = utiliserMercuriale ? verifierPrixMercuriale(d.prixUnitaireHT, article).statut : 'CONFORME';
+  // Prix encore non saisi (0) : aucun contrôle mercuriale tant que la ligne n'est pas chiffrée
+  const statut = utiliserMercuriale && d.prixUnitaireHT > 0 ? verifierPrixMercuriale(d.prixUnitaireHT, article).statut : 'CONFORME';
   const [{ total }] = await db.select({ total: count() }).from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));
   const [cree] = await db.insert(lignesOffreFinanciere).values({
     marcheId,

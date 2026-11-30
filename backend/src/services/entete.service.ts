@@ -32,9 +32,11 @@ export function dessinerEntete(doc: PDFKit.PDFDocument, e: EnteteDocument, coule
 }
 
 /** Étape 2 · Pied de page de l'entreprise (adresse, contacts, IFU, RCCM), dessiné sur chaque page. */
-export function piedEntreprise(e: { adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null }): string {
+export function piedEntreprise(e: { adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null; comptesBancaires?: string | null }): string {
   return [[e.adresse, e.telephone ? `Tél : ${e.telephone}` : null, e.email ? `E-mail : ${e.email}` : null].filter(Boolean).join(' · '),
-    [e.ifu ? `IFU : ${e.ifu}` : null, e.rccm ? `RCCM : ${e.rccm}` : null].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+    [e.ifu ? `IFU : ${e.ifu}` : null, e.rccm ? `RCCM : ${e.rccm}` : null].filter(Boolean).join(' · '),
+    // Étape 3 · Comptes bancaires (une ou plusieurs lignes saisies dans « Mon entreprise »)
+    e.comptesBancaires?.replace(/\s*\n\s*/g, ' · ').trim() || null].filter(Boolean).join('\n');
 }
 
 export function dessinerPied(doc: PDFKit.PDFDocument, texte: string): void {

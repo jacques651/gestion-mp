@@ -41,6 +41,14 @@ function LignePiece({ e, marcheId, onMaj, onErreur }: { e: ElementChecklist; mar
       </span>
       <span className="flex flex-wrap items-center gap-2 text-xs">
         {e.nature === 'GENEREE' && !fait && e.lien && <Link to={e.lien} className="text-tk-accent underline">Compléter</Link>}
+        {/* Document généré : l'entreprise peut le remplacer par son propre fichier */}
+        {e.nature === 'GENEREE' && e.remplacable && e.statut !== 'NON_EXIGEE' && (
+          <>
+            <label className="inline-flex cursor-pointer items-center gap-1 text-tk-accent"><Paperclip className="h-3.5 w-3.5" /> {e.nomOrigine ? 'Remplacer' : 'Remplacer par mon document'}
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="hidden" onChange={(x) => { const f = x.target.files?.[0]; x.target.value = ''; if (f) agir(joindrePiece(marcheId, e.code, f)); }} /></label>
+            {e.nomOrigine && <button type="button" onClick={() => void telechargerPiece(marcheId, e.code, e.nomOrigine!)} className="inline-flex items-center gap-1 text-tk-accent"><FileDown className="h-3.5 w-3.5" /> Voir</button>}
+          </>
+        )}
         {e.nature !== 'GENEREE' && e.statut !== 'NON_EXIGEE' && (
           <>
             {e.code === 'GARANTIE' && <input aria-label="Date d’expiration" type="date" className="rounded border border-tk-border bg-tk-panel px-1 py-0.5" value={date} onChange={(x) => setDate(x.target.value)} />}

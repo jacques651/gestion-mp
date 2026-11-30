@@ -1,4 +1,5 @@
 // Étape 1 · Checklist du dossier : rassemble les données d'un marché (isolées par entreprise) et calcule le statut de chaque pièce
+import { dateReference } from '@domain/utils/texte';
 import fs from 'node:fs';
 import { and, count, eq, isNull, or } from 'drizzle-orm';
 import { db } from '@backend/db/index';
@@ -28,8 +29,11 @@ export async function checklistMarche(marcheId: number, entrepriseId: number): P
   const saisies = (await db.select().from(piecesDossier).where(eq(piecesDossier.marcheId, marcheId)))
     .map((s) => ({ code: s.code, statut: s.statut as SaisiePiece['statut'], nomOrigine: s.nomOrigine, dateExpiration: s.dateExpiration }));
   return evaluerDossier({
-    dateLimite: detail.marche.dateLimiteDepot.slice(0, 10),
-    entreprise: { ifu: entreprise.ifu, adresse: entreprise.adresse, telephone: entreprise.telephone, email: entreprise.email, rccm: entreprise.rccm, qualiteSignataire: entreprise.qualiteSignataire },
+    dateLimite: dateReference(detail.marche.dateLimiteDepot),
+    entreprise: { ifu: entreprise.ifu, adresse: entreprise.adresse, telephone: entreprise.telephone, email: entreprise.email, rccm: entreprise.rccm, qualiteSignataire: entreprise.qualiteSignataire,
+      anneeEnregistrement: entreprise.anneeEnregistrement ? String(entreprise.anneeEnregistrement) : null, signataireNom: entreprise.signataireNom ?? null,
+      mandataireNom: entreprise.mandataireNom ?? null },
+    delaiJours: detail.marche.delaiExecutionJours ?? null,
     secop: { manquantes: detail.verification?.piecesManquantes ?? [], expirees: detail.verification?.piecesExpirees ?? [] },
     lignes: { nombre, sansPrix },
     experts: { nombre: experts.length, sansDiplome: experts.filter((x) => !x.aUnDiplome).length, alertesNonIgnorees: experts.filter((x) => (x.alertes?.length ?? 0) > 0 && !x.ignorerAlertes).length },

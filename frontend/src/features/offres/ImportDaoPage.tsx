@@ -1,5 +1,5 @@
 // Partie 3.1 du manuel (conformité) · Import d'un DAO natif : métadonnées et DQE pré-remplis, vérifiés puis enregistrés
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileUp, Loader2, Plus, Trash2, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
 import { EPICENTRES, type ArticleMercuriale, type ResultatAnalyseDao } from '@domain/entities';
@@ -89,7 +89,7 @@ export function ImportDaoPage() {
 
   const [f, setF] = useState({ numeroDao: '', objetMarche: '', autoriteContractante: '', nomPrm: '', dateLimite: '', heure: '09:00', epicentre: EPICENTRES[0] as string, caution: '',
     // Partie 6 · Lot retenu, enveloppe prévisionnelle, financement et choix des prix (mercuriale ou libres)
-    lot: '', previsionnel: '', source: '', utiliserMercuriale: true });
+    lot: '', previsionnel: '', source: '', utiliserMercuriale: true, delai: '' });
   const [lotChoisi, setLotChoisi] = useState<number | null>(null);
   // Priorité 3 · Lecture par OCR du texte des images d'un DAO natif (plus lent)
   const [lireImages, setLireImages] = useState(false);
@@ -154,7 +154,7 @@ export function ImportDaoPage() {
       if (lots.length) choisirLot(r, lots[0].numero);
       else {
         setLotChoisi(null);
-        setF((x) => ({ ...x, source: nettoyerTexte(m.sourceFinancement ?? '') }));
+        setF((x) => ({ ...x, source: nettoyerTexte(m.sourceFinancement ?? ''), delai: m.delaiJours ? String(m.delaiJours) : '' }));
         setLignes(versLignes(r.tableaux.flatMap((t) => t.lignes)));
       }
       setAnalyse('faite');
@@ -170,7 +170,7 @@ export function ImportDaoPage() {
     numero: l.numero ? nettoyerTexte(l.numero) : undefined,
     // Étape 2 · Chapitre et sous-chapitre du DQE (sous-totaux du devis)
     chapitre: l.chapitre ? nettoyerTexte(l.chapitre) : undefined, sousChapitre: l.sousChapitre ? nettoyerTexte(l.sousChapitre) : undefined,
-    designation: nettoyerTexte(l.designation), unite: nettoyerTexte(l.unite), quantite: String(l.quantite), prix: '',
+    designation: nettoyerTexte(l.designation), unite: nettoyerTexte(l.unite), quantite: String(l.quantite).replace('.', ','), prix: '', // format français (238,913)
     articleId: rapprocher(nettoyerTexte(l.designation), articles),
   }));
 
@@ -185,6 +185,8 @@ export function ImportDaoPage() {
       previsionnel: lot.montantHT ? String(lot.montantHT) : '',
       caution: lot.caution !== undefined ? String(lot.caution) : x.caution,
       source: nettoyerTexte(lot.source ?? r.metadonnees.sourceFinancement ?? ''),
+      // Planning · délai du lot, sinon délai commun du DAO
+      delai: String(lot.delaiJours ?? r.metadonnees.delaiJours ?? ''),
     }));
     const t = lot.tableau !== undefined ? r.tableaux[lot.tableau] : undefined;
     setLignes(versLignes(t ? t.lignes : r.tableaux.flatMap((x) => x.lignes)));
@@ -198,10 +200,12 @@ export function ImportDaoPage() {
     e.preventDefault();
     setErreur(null);
     // Contrôles avant envoi (repris par le serveur)
-    if (!f.dateLimite || f.dateLimite < aujourdhui()) return setErreur('La date limite de dépôt doit être aujourd’hui ou plus tard.');
+    // Date limite facultative : contrôlée seulement si elle est saisie
+    if (f.dateLimite && f.dateLimite < aujourdhui()) return setErreur('La date limite de dépôt doit être aujourd’hui ou plus tard.');
     if (!(nombre(f.caution) > 0)) return setErreur('Le montant de la caution doit être positif.');
-    const invalide = lignes.findIndex((l) => !l.designation.trim() || !(nombre(l.quantite) > 0) || !(nombre(l.prix) > 0));
-    if (invalide >= 0) return setErreur(`Ligne ${invalide + 1} : désignation, quantité et prix unitaire HT sont obligatoires.`);
+    // Import DAO · prix facultatifs : ils se saisissent ensuite sur le Détail marché (signalés par la checklist)
+    const invalide = lignes.findIndex((l) => !l.designation.trim() || !(nombre(l.quantite) > 0) || (l.prix.trim() !== '' && !(nombre(l.prix) >= 0)));
+    if (invalide >= 0) return setErreur(`Ligne ${invalide + 1} : désignation et quantité obligatoires, prix positif s'il est saisi.`);
 
     // Partie 3.1 du manuel (conformité) · Le marché peut être créé avec 0 ligne : les lignes s'ajoutent ensuite sur sa page
     let id = marcheCree;
@@ -210,9 +214,12 @@ export function ImportDaoPage() {
         setCreation('Création du marché…');
         const m = await creerMarche({
           numeroDao: f.numeroDao.trim(), objetMarche: f.objetMarche.trim(), autoriteContractante: f.autoriteContractante.trim(), nomPrm: f.nomPrm.trim(),
-          epicentreExecution: f.epicentre, dateLimiteDepot: `${f.dateLimite}T${f.heure || '09:00'}`, montantCautionExige: nombre(f.caution),
+          epicentreExecution: f.epicentre, dateLimiteDepot: f.dateLimite ? `${f.dateLimite}T${f.heure || '09:00'}` : null, montantCautionExige: nombre(f.caution),
           utiliserMercuriale: f.utiliserMercuriale, lot: f.lot.trim() || undefined, sourceFinancement: f.source.trim() || undefined,
           ...(nombre(f.previsionnel) > 0 ? { montantPrevisionnelHT: nombre(f.previsionnel) } : {}),
+          ...(Number.isInteger(Number(f.delai)) && Number(f.delai) > 0 ? { delaiExecutionJours: Number(f.delai) } : {}),
+          // Archives · DAO d'origine conservé à l'analyse
+          ...(resultat?.fichierDao ? { fichierDao: resultat.fichierDao, nomFichierDao: resultat.nomFichierDao } : {}),
           // Partie 10 · Tableaux sans unité (hors DQE des lots) : matériel minimum exigé par le DAO
           materielExige: (resultat?.tableaux ?? [])
             .filter((t, i) => !(resultat?.metadonnees.lots ?? []).some((l) => l.tableau === i) && t.lignes.every((l) => !l.unite))
@@ -226,7 +233,7 @@ export function ImportDaoPage() {
         try {
           await ajouterLigne(id, {
             ...(l.articleId && f.utiliserMercuriale ? { mercurialeArticleId: Number(l.articleId) } : { designation: l.designation.trim() }),
-            quantite: nombre(l.quantite), prixUnitaireHT: nombre(l.prix),
+            quantite: nombre(l.quantite), prixUnitaireHT: l.prix.trim() ? nombre(l.prix) : 0,
             ...(l.numero ? { numItem: l.numero } : {}), ...(l.unite ? { unite: l.unite } : {}),
             ...(l.chapitre ? { chapitre: l.chapitre } : {}), ...(l.sousChapitre ? { sousChapitre: l.sousChapitre } : {}),
           });
@@ -244,6 +251,10 @@ export function ImportDaoPage() {
     }
   }
 
+  // Colonne mercuriale affichée seulement si elle sert : case cochée et mercuriale disponible pour l'épicentre
+  const avecMercuriale = f.utiliserMercuriale && articles.length > 0;
+  const nbColonnes = avecMercuriale ? 7 : 6;
+  const sansPrix = lignes.filter((l) => !(nombre(l.prix) > 0)).length;
   const totalHT = lignes.reduce((s, l) => s + (nombre(l.quantite) || 0) * (nombre(l.prix) || 0), 0);
 
   return (
@@ -310,7 +321,7 @@ export function ImportDaoPage() {
             <label className="text-sm text-tk-muted md:col-span-2">Autorité contractante<input required className={`${champ} mt-1`} maxLength={255} value={f.autoriteContractante} onChange={maj('autoriteContractante')} />
               {/* Partie 3.1 · Compteur : 255 caractères au plus */}
               <span className={`mt-1 block text-right text-xs ${f.autoriteContractante.length >= 240 ? 'text-orange-600 dark:text-orange-300' : 'text-tk-muted'}`}>{f.autoriteContractante.length}/255</span></label>
-            <label className="text-sm text-tk-muted">Date limite de dépôt<input required type="date" className={`${champ} mt-1`} value={f.dateLimite} onChange={maj('dateLimite')} /></label>
+            <label className="text-sm text-tk-muted">Date limite de dépôt (facultatif)<input type="date" className={`${champ} mt-1`} value={f.dateLimite} onChange={maj('dateLimite')} /></label>
             <label className="text-sm text-tk-muted">Heure limite<input type="time" className={`${champ} mt-1`} value={f.heure} onChange={maj('heure')} /></label>
             <label className="text-sm text-tk-muted">Caution exigée (FCFA)<input required inputMode="numeric" className={`${champ} mt-1`} value={f.caution} onChange={maj('caution')} /></label>
             <label className="text-sm text-tk-muted">Épicentre d’exécution
@@ -321,41 +332,53 @@ export function ImportDaoPage() {
 
           {/* Partie 6 · Lot, enveloppe prévisionnelle, financement et choix des prix */}
           <ParametresLot lots={resultat.metadonnees.lots ?? []} lotChoisi={lotChoisi} onLot={(n) => choisirLot(resultat, n)}
-            previsionnel={f.previsionnel} source={f.source} utiliserMercuriale={f.utiliserMercuriale}
+            previsionnel={f.previsionnel} source={f.source} utiliserMercuriale={f.utiliserMercuriale} delai={f.delai}
             onChange={(c) => setF((x) => ({ ...x, ...c }))} />
 
           {/* Lignes du DQE, éditables */}
           <section className="w-full overflow-x-auto rounded-xl border border-tk-border bg-tk-card">
             <div className="flex items-center justify-between p-4">
               <p className="font-semibold">Lignes extraites du DAO ({lignes.length})</p>
-              <p className="text-xs text-tk-muted">Saisissez vos prix unitaires HT ; le contrôle mercuriale se fait à l’enregistrement.</p>
+              <p className="text-xs text-tk-muted">Prix facultatifs ici : vous pourrez les saisir plus tard sur la page du marché{sansPrix ? ` (${sansPrix} sans prix)` : ''}.</p>
             </div>
+            {f.utiliserMercuriale && articles.length === 0 && (
+              <p className="mx-4 mb-3 rounded-lg border border-tk-border bg-tk-bg p-2 text-xs text-tk-muted">Aucune mercuriale importée pour {f.epicentre} : les prix ne seront pas contrôlés.</p>
+            )}
             <table className="w-full text-left text-sm">
               <thead className="border-y border-tk-border text-tk-muted">
-                <tr><th className="p-2">N°</th><th className="p-2">Désignation</th><th className="p-2">Unité</th><th className="p-2">Quantité</th><th className="p-2">Article mercuriale ({f.epicentre})</th><th className="p-2">Prix unit. HT</th><th className="p-2" /></tr>
+                <tr><th className="p-2">N°</th><th className="p-2">Désignation</th><th className="p-2">Unité</th><th className="p-2">Quantité</th>{avecMercuriale && <th className="p-2">Article mercuriale ({f.epicentre})</th>}<th className="p-2">Prix unit. HT</th><th className="p-2" /></tr>
               </thead>
               <tbody>
-                {lignes.length === 0 && <tr><td colSpan={7} className="p-4 text-tk-muted">Aucune ligne : ajoutez-les ci-dessous ou plus tard sur la page du marché.</td></tr>}
+                {lignes.length === 0 && <tr><td colSpan={nbColonnes} className="p-4 text-tk-muted">Aucune ligne : ajoutez-les ci-dessous ou plus tard sur la page du marché.</td></tr>}
                 {lignes.map((l, i) => (
-                  <tr key={i} className="border-b border-tk-border last:border-0">
+                  <Fragment key={i}>
+                  {/* Étape 2 · En-tête de chapitre (et sous-chapitre) comme dans le DAO */}
+                  {l.chapitre && l.chapitre !== lignes[i - 1]?.chapitre && (
+                    <tr className="bg-tk-bg"><td colSpan={nbColonnes} className="p-2 font-semibold uppercase">{l.chapitre}</td></tr>
+                  )}
+                  {l.sousChapitre && (l.sousChapitre !== lignes[i - 1]?.sousChapitre || l.chapitre !== lignes[i - 1]?.chapitre) && (
+                    <tr><td colSpan={nbColonnes} className="p-2 pl-6 font-medium italic">{l.sousChapitre}</td></tr>
+                  )}
+                  <tr className="border-b border-tk-border last:border-0">
                     <td className="p-2 text-tk-muted">{l.numero ?? i + 1}</td>
                     <td className="min-w-56 p-2"><input className={cellule} value={l.designation} onChange={(e) => majLigne(i, 'designation', e.target.value)} /></td>
                     <td className="w-24 p-2"><input className={cellule} value={l.unite} onChange={(e) => majLigne(i, 'unite', e.target.value)} /></td>
                     <td className="w-24 p-2"><input inputMode="decimal" className={cellule} value={l.quantite} onChange={(e) => majLigne(i, 'quantite', e.target.value)} /></td>
-                    <td className="min-w-56 p-2">
+                    {avecMercuriale && <td className="min-w-56 p-2">
                       <select disabled={!f.utiliserMercuriale} className={cellule} value={f.utiliserMercuriale ? l.articleId : ''} onChange={(e) => majLigne(i, 'articleId', e.target.value)}>
                         <option value="">{f.utiliserMercuriale ? 'Hors mercuriale (désignation du DAO)' : 'Prix libre'}</option>
                         {articles.map((a) => <option key={a.id} value={a.id}>{nettoyerTexte(a.codeArticle)} · {nettoyerTexte(a.designation)}</option>)}
                       </select>
-                    </td>
-                    <td className="w-36 p-2"><input required inputMode="decimal" placeholder="à saisir" className={`${cellule} ${l.prix ? '' : 'border-orange-500/60'}`} value={l.prix} onChange={(e) => majLigne(i, 'prix', e.target.value)} /></td>
+                    </td>}
+                    <td className="w-36 p-2"><input inputMode="decimal" placeholder="à saisir" className={`${cellule} ${l.prix ? '' : 'border-orange-500/60'}`} value={l.prix} onChange={(e) => majLigne(i, 'prix', e.target.value)} /></td>
                     <td className="p-2"><button type="button" title="Retirer la ligne" onClick={() => setLignes((ls) => ls.filter((_, j) => j !== i))} className="rounded-md p-1.5 text-tk-muted hover:text-red-500"><Trash2 className="h-4 w-4" /></button></td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
               <tfoot className="border-t border-tk-border">
                 <tr>
-                  <td colSpan={5} className="p-3">
+                  <td colSpan={nbColonnes - 2} className="p-3">
                     <button type="button" onClick={() => setLignes((ls) => [...ls, { designation: '', unite: '', quantite: '1', prix: '', articleId: '' }])} className="inline-flex items-center gap-1.5 text-sm font-semibold text-tk-accent"><Plus className="h-4 w-4" /> Ajouter une ligne</button>
                   </td>
                   <td className="p-3 font-semibold" colSpan={2}>Total HT : {formaterMontant(totalHT)} FCFA</td>

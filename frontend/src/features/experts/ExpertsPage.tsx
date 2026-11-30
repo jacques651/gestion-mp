@@ -130,6 +130,8 @@ export function ExpertsPage({ expertsInitiaux }: { expertsInitiaux?: Expert[] })
                 <input aria-label="Employeur" className={cellule} placeholder="Employeur" value={x.employeur} onChange={(e) => majExperience(i, 'employeur', e.target.value)} />
                 <input aria-label="Poste occupé" className={cellule} placeholder="Poste occupé" value={x.poste} onChange={(e) => majExperience(i, 'poste', e.target.value)} />
                 <textarea aria-label="Missions et réalisations" rows={2} className={`${cellule} sm:col-span-3`} placeholder="Missions et réalisations" value={x.missions} onChange={(e) => majExperience(i, 'missions', e.target.value)} />
+                {/* Étape 3 · Maître d'ouvrage (colonne du CV au modèle du DAO) */}
+                <input aria-label="Maître d’ouvrage" className={`${cellule} sm:col-span-3`} placeholder="Maître d’ouvrage (ex. Commune de Oula)" value={x.maitreOuvrage ?? ''} onChange={(e) => majExperience(i, 'maitreOuvrage', e.target.value)} />
                 <button type="button" onClick={() => maj('experiences', f.experiences.filter((_, j) => j !== i))} className="justify-self-end text-xs text-tk-muted hover:text-red-500 sm:col-span-3">Retirer cette expérience</button>
               </div>
             ))}

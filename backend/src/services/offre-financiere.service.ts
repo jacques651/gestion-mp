@@ -162,6 +162,8 @@ export async function rendreLettreDpx(d: DonneesLettreDpx, entrepriseId: number,
   doc.moveDown(1);
   for (const s of l.signature) {
     if (doc.y > doc.page.height - doc.page.margins.bottom - 30) doc.addPage();
+    // Valeur vide (signature) : libellé seul, puis la place de la signature et du cachet
+    if (!s.valeur) { doc.moveDown(0.6).font('Helvetica').fontSize(10).text(`${s.libelle} :`, gauche, doc.y); doc.moveDown(2.5); continue; }
     doc.moveDown(0.6).font('Helvetica').fontSize(10).text(`${s.libelle} : `, gauche, doc.y, { continued: true }).font('Helvetica-Bold').text(s.valeur);
   }
   doc.end();

@@ -144,3 +144,18 @@ describe('Étape 2 · Chapitres du DQE à l’import', () => {
     ]);
   });
 });
+
+describe('Délai d’exécution à l’import', () => {
+  it('par lot (« 90 jours pour les lots 1 et 2, 30 jours pour le lot 3 »), en mois, modèles à compléter ignorés', async () => {
+    const { extraireDelais } = await import('@backend/services/dao-parser');
+    const r = extraireDelais('3. Le délai d’exécution de quatre-vingt-dix (90) jours pour les lots 1 et 2 et trente (30) jours pour le lot 3.');
+    expect([...r.parLot.entries()]).toEqual([[1, 90], [2, 90], [3, 30]]);
+    expect(extraireDelais('Délai d’exécution : trois (03) mois.').global).toBe(90);
+    expect(extraireDelais('Le délai d’exécution est de ____ jours [à compléter]')).toEqual({ global: undefined, parLot: new Map() });
+  });
+  const reel = path.resolve(__dirname, '../../../../data/test-dao-agridi.docx');
+  it.skipIf(!fs.existsSync(reel))('DAO AGRIDI réel : 90, 90 et 30 jours', async () => {
+    const r = await extraireDaoDocx(fs.readFileSync(reel));
+    expect(r.metadonnees.lots?.map((l) => l.delaiJours)).toEqual([90, 90, 30]);
+  });
+});

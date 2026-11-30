@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Building2, Loader2, Save, CheckCircle2, ImagePlus, Trash2 } from 'lucide-react';
 import type { EntrepriseDetail } from '@domain/entities';
 import { LiensReferences } from '@frontend/features/references/LiensReferences';
+import { RenseignementsSociete } from '@frontend/features/parametres/RenseignementsSociete';
 import { EnteteEntreprise } from '@frontend/features/parametres/EnteteEntreprise';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
@@ -154,6 +155,8 @@ export function EntreprisePage() {
       )}
       {/* Partie 4 · En-tête personnalisé des documents */}
       {f && <EnteteEntreprise />}
+      {/* Étape 3 · Renseignements des formulaires, signataire, comptes bancaires */}
+      {f && <RenseignementsSociete />}
       {/* Partie 8 et 10 · Références et matériel de l'entreprise */}
       {f && <LiensReferences />}
     </div>

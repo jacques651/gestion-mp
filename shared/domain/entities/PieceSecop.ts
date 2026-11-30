@@ -31,6 +31,16 @@ export interface EntrepriseDetail extends EntrepriseResume {
   qualiteSignataire: string | null;
   /** Partie 4 · Texte d'en-tête personnalisé (slogan, agréments, coordonnées), sous le logo. */
   enteteTexte?: string | null;
+  /** Étape 3 · Renseignements sur la société (formulaire), signataire, comptes bancaires (pied de page). */
+  anneeEnregistrement?: number | null;
+  categorie?: string | null;
+  promoteurNom?: string | null;
+  promoteurSexe?: string | null;
+  signataireNom?: string | null;
+  comptesBancaires?: string | null;
+  /** Procuration · signataire de l'offre autre que le gérant (vide : pas de procuration) */
+  mandataireNom?: string | null;
+  mandataireQualite?: string | null;
   /** Partie 5 · Logo importé dans « Mon entreprise » (en-tête de la lettre, page de garde) */
   aUnLogo?: boolean;
 }

@@ -7,7 +7,7 @@ export interface MarcheVue {
   autoriteContractante: string;
   objetMarche: string;
   epicentreExecution: string;
-  dateLimiteDepot: string; // ISO
+  dateLimiteDepot: string | null; // ISO, facultative (null : non encore connue)
   montantCautionExige: number;
   statutSoumission: string | null;
   nomPrm: string | null;
@@ -19,7 +19,14 @@ export interface MarcheVue {
   sourceFinancement: string | null;
   coefOabBas: number;
   coefOabHaut: number;
+  /** Planning · Délai d'exécution (jours), null si inconnu. */
+  delaiExecutionJours?: number | null;
+  /** Archives · Nom du DAO d'origine conservé (null si aucun) */
+  daoNomOrigine?: string | null;
 }
+
+/** Archives · Version enregistrée d'un dossier monté */
+export interface ArchiveDossier { id: number; marcheId: number; numeroDao: string; objetMarche: string; version: number; libelle: string; taille: number; completude: number; totalTTC: number | null; creeLe: string }
 
 /** Partie 6 · Paramètres modifiables d'un marché (page Détail marché). */
 export interface ParametresMarcheData {
@@ -27,6 +34,9 @@ export interface ParametresMarcheData {
   montantPrevisionnelHT?: number | null;
   coefOabBas?: number;
   coefOabHaut?: number;
+  delaiExecutionJours?: number | null;
+  /** Date limite de dépôt, saisissable après la création (null : non connue). */
+  dateLimiteDepot?: string | null;
 }
 
 export interface NouveauMarcheData {
@@ -36,7 +46,7 @@ export interface NouveauMarcheData {
   autoriteContractante: string;
   objetMarche: string;
   epicentreExecution: string;
-  dateLimiteDepot: string; // AAAA-MM-JJTHH:mm ou AAAA-MM-JJ
+  dateLimiteDepot?: string | null; // AAAA-MM-JJTHH:mm ou AAAA-MM-JJ, facultative
   montantCautionExige: number;
   /** Partie 5 du manuel — Personne Responsable des Marchés (facultatif). */
   nomPrm?: string;
@@ -47,6 +57,11 @@ export interface NouveauMarcheData {
   sourceFinancement?: string;
   /** Partie 10 · Matériel exigé par le DAO (tableau « Nombre minimum requis »). */
   materielExige?: { designation: string; quantite: number }[];
+  /** Planning · Délai d'exécution (jours) repris du DAO. */
+  delaiExecutionJours?: number;
+  /** Archives · Fichier DAO conservé à l'analyse (renvoyé par /api/dao/analyser) */
+  fichierDao?: string;
+  nomFichierDao?: string;
 }
 
 /** Partie 19.3 — Ligne du bordereau des prix d'un marché. */

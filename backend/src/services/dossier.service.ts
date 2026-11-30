@@ -1,5 +1,6 @@
 // Partie 10 du manuel (Checklist) · Dossier de soumission complet (enveloppes A, B, C) au format ZIP
 // Partie 7 · @archiver/archiver : successeur officiel d'archiver, sans lazystream (cause de « readable-stream/passthrough »)
+import { dateReference } from '@domain/utils/texte';
 import { ZipArchive } from '@archiver/archiver';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from '@backend/db/index';
@@ -21,6 +22,8 @@ import { fichierExpert, genererCvPdf, listerExperts, optionsCvExpert } from '@ba
 import { cheminFichier } from '@backend/services/fichiers.service';
 import { checklistMarche, piecesJointesMarche } from '@backend/services/checklist.service';
 import { genererBpuPdf, genererDqePdf } from '@backend/services/offre-financiere.service';
+import { genererFormulairesPdf } from '@backend/services/formulaires.service';
+import { assemblerDossier } from '@backend/services/assemblage.service';
 import { listerSimilaires, tableauMaterielMarche } from '@backend/services/references.service';
 import { genererAccordGroupement, getGroupementDuMarche } from '@backend/services/groupement.service';
 
@@ -57,7 +60,7 @@ function texteCaution(m: MarcheVue, e: EntrepriseDetail): string {
 
 /** Partie 10 du manuel (Checklist) · pièces SECOP à joindre, statut à la date limite de dépôt. */
 function texteChecklist(m: MarcheVue, pieces: PieceSecopVue[], groupement?: GroupementVue | null): string {
-  const dateLimite = m.dateLimiteDepot.slice(0, 10);
+  const dateLimite = dateReference(m.dateLimiteDepot);
   const verif = verifierDossier(pieces, dateLimite);
   const lignes = TYPES_PIECE.map((type) => {
     const valides = pieces.filter((p) => p.typePiece === type && p.dateExpiration >= dateLimite)
@@ -97,7 +100,7 @@ function textePlaceholder(titre: string, consignes: string[]): string {
 }
 
 /** Enveloppe B · marchés similaires déjà suivis par l'entreprise dans l'application. */
-function texteReferences(m: MarcheVue, autres: { numeroDao: string; objetMarche: string; autoriteContractante: string; dateLimiteDepot: Date }[], similaires: MarcheSimilaire[] = []): string {
+function texteReferences(m: MarcheVue, autres: { numeroDao: string; objetMarche: string; autoriteContractante: string; dateLimiteDepot: Date | null }[], similaires: MarcheSimilaire[] = []): string {
   return [
     // Partie 8 · Marchés similaires exécutés (page « Marchés similaires »)
     ...(similaires.length ? ['MARCHÉS SIMILAIRES EXÉCUTÉS (détail dans marches_similaires.csv)', SEP,
@@ -109,7 +112,7 @@ function texteReferences(m: MarcheVue, autres: { numeroDao: string; objetMarche:
     autres.length
       ? 'Marchés enregistrés dans GESTION_MP (à compléter par les attestations de bonne exécution) :'
       : 'Aucun autre marché enregistré dans GESTION_MP. Listez vos références avec leurs attestations de bonne exécution.',
-    ...autres.map((a, i) => `${i + 1}. ${a.numeroDao} · ${a.objetMarche} · ${a.autoriteContractante} · dépôt le ${dateEnFrancais(a.dateLimiteDepot.toISOString().slice(0, 10))}`),
+    ...autres.map((a, i) => `${i + 1}. ${a.numeroDao} · ${a.objetMarche} · ${a.autoriteContractante} · dépôt le ${a.dateLimiteDepot ? dateEnFrancais(a.dateLimiteDepot.toISOString().slice(0, 10)) : 'non renseigné'}`),
   ].join('\r\n');
 }
 
@@ -125,7 +128,7 @@ function texteLisezMoi(m: MarcheVue, e: EntrepriseDetail, lignes: LigneOffreVue[
     `  Objet          : ${m.objetMarche}`,
     `  Autorité       : ${m.autoriteContractante}`,
     `  PRM            : ${ou(m.nomPrm)}`,
-    `  Date limite    : ${dateEnFrancais(m.dateLimiteDepot.slice(0, 10))}`,
+    `  Date limite    : ${(m.dateLimiteDepot ? dateEnFrancais(m.dateLimiteDepot.slice(0, 10)) : 'non renseignée')}`,
     `  Épicentre      : ${m.epicentreExecution}`,
     `  Caution        : ${fcfa(m.montantCautionExige)}`,
     '',
@@ -240,6 +243,13 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
     if (r.ok) offrePdf.push({ chemin: nom, contenu: r.pdf });
   }
 
+  const finals: { chemin: string; contenu: Buffer }[] = [];
+  for (const offre of ['TECHNIQUE', 'FINANCIERE'] as const) {
+    const r = await assemblerDossier(marcheId, entrepriseId, offre, 'ORIGINAL', o);
+    if (r.ok) finals.push({ chemin: r.nomFichier, contenu: r.pdf });
+  }
+  const formulaires = await genererFormulairesPdf(marcheId, entrepriseId, undefined, { lieu: o.lieu, date: o.date });
+
   const racine = `Dossier_Soumission_${nettoyerNomFichier(m.numeroDao)}`;
   const zip = await zipEnMemoire([
     ...(accord ? [{ chemin: `${racine}/Enveloppe_A_Administrative/accord_groupement.pdf`, contenu: accord.pdf }] : []),
@@ -273,6 +283,10 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
     { chemin: `${racine}/Enveloppe_C_Financiere/lettre_soumission.pdf`, contenu: lettre.pdf },
     { chemin: `${racine}/Enveloppe_C_Financiere/bpu.csv`, contenu: bpu },
     { chemin: `${racine}/Enveloppe_C_Financiere/dqe.csv`, contenu: dqe },
+    // Étape 4 · Dossier final assemblé (exemplaire ORIGINAL de chaque offre)
+    ...finals.map((f) => ({ ...f, chemin: `${racine}/Dossier_final/${f.chemin}` })),
+    // Étape 3 · Formulaires de l'entreprise sur papier en-tête (enveloppe B)
+    ...(formulaires ? [{ chemin: `${racine}/Enveloppe_B_Technique/formulaires_entreprise.pdf`, contenu: formulaires }] : []),
     // Étape 2 · DQE et BPU au format des dossiers réels
     ...offrePdf.map((f) => ({ ...f, chemin: `${racine}/Enveloppe_C_Financiere/${f.chemin}` })),
   ]);

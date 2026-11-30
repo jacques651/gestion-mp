@@ -17,11 +17,11 @@ export async function donneesRequisesRoutes(app: FastifyInstance): Promise<void>
       getMarches(entrepriseId), listerVersions(), listerPieces(entrepriseId), getEntreprise(entrepriseId), listerExperts(entrepriseId),
     ]);
     // Référence : le marché le plus récent (épicentre, année de sa date limite), sinon Ouagadougou et l'année en cours
-    const recent = [...marches].sort((a, b) => b.dateLimiteDepot.localeCompare(a.dateLimiteDepot))[0];
+    const recent = [...marches].sort((a, b) => (b.dateLimiteDepot ?? '').localeCompare(a.dateLimiteDepot ?? ''))[0];
     return etatDonneesRequises({
       nombreMarches: marches.length,
       epicentreReference: recent?.epicentreExecution ?? 'OUAGADOUGOU',
-      annee: recent ? new Date(recent.dateLimiteDepot).getFullYear() : new Date().getFullYear(),
+      annee: recent?.dateLimiteDepot ? new Date(recent.dateLimiteDepot).getFullYear() : new Date().getFullYear(),
       versionsMercuriale: versions,
       pieces,
       dateReference: aujourdhuiISO(),

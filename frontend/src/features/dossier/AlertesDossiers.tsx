@@ -13,7 +13,7 @@ import { PastilleCompletude } from '@frontend/features/dossier/PastilleCompletud
 export function dossiersUrgentsIncomplets(marches: MarcheVue[], completudes: CompletudeMarche[], maintenant = new Date()) {
   const c = new Map(completudes.map((x) => [x.marcheId, x]));
   return marches.filter((m) => echeance(m.dateLimiteDepot, maintenant) === 'URGENT' && c.get(m.id)?.complet === false)
-    .sort((a, b) => a.dateLimiteDepot.localeCompare(b.dateLimiteDepot)).map((m) => ({ marche: m, completude: c.get(m.id)! }));
+    .sort((a, b) => (a.dateLimiteDepot ?? '').localeCompare(b.dateLimiteDepot ?? '')).map((m) => ({ marche: m, completude: c.get(m.id)! }));
 }
 
 export function AlertesDossiers() {
@@ -27,7 +27,7 @@ export function AlertesDossiers() {
         {urgents.map(({ marche: m, completude }) => (
           <li key={m.id} className="flex flex-wrap items-center gap-2">
             <Link to={`/marches/${m.id}`} className="font-semibold text-tk-accent underline">{m.numeroDao}</Link>
-            <span className="text-tk-muted">dépôt le {new Date(m.dateLimiteDepot).toLocaleDateString('fr-FR')}</span>
+            <span className="text-tk-muted">{m.dateLimiteDepot ? `dépôt le ${new Date(m.dateLimiteDepot).toLocaleDateString('fr-FR')}` : 'date de dépôt non renseignée'}</span>
             <PastilleCompletude c={completude} />
           </li>
         ))}

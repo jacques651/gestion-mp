@@ -53,6 +53,12 @@ function reperer(ligne: unknown[]): { index: Partial<Record<Champ, number>>; cor
   return index.designation !== undefined && prix ? { index, correspondance } : null;
 }
 
+/** Ligne « Minimum | Moyen | Maximum » seule (sous-en-tête des prix, répété à chaque page du PDF). */
+function estSousEntetePrix(ligne: unknown[]): boolean {
+  const n = ligne.map((c) => normaliserEntete(String(c ?? ''))).filter(Boolean);
+  return n.length === 3 && /^min/.test(n[0]) && /^moy/.test(n[1]) && /^max/.test(n[2]);
+}
+
 /** "Prix Moyen", "PRIX_MOYEN", "prix moyen " → "prixmoyen" */
 export function normaliserEntete(texte: string): string {
   return texte.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -90,6 +96,22 @@ export function analyserTableau(brut: unknown[][]): ResultatLecture {
   const titre = brut.slice(0, debut).flat().map((c) => String(c ?? '').trim()).filter(Boolean).join(' ');
   brut = brut.slice(debut);
   const { index, correspondance } = rep;
+  // Partie 13.4 · En-tête de prix sur deux lignes (mercuriale officielle DGCMEF) :
+  // « Prix HTVA en FCFA 2026 » puis, juste dessous, « Minimum | Moyen | Maximum ».
+  // Les trois colonnes de prix commencent alors à la colonne du prix unique.
+  if (index.prixUnique !== undefined && index.prixMinimum === undefined) {
+    for (const ligne of brut.slice(1, 4)) {
+      if (estSousEntetePrix(ligne)) {
+        const p = index.prixUnique;
+        index.prixMinimum = p; index.prixMoyen = p + 1; index.prixMaximum = p + 2;
+        delete index.prixUnique;
+        const t = correspondance.prixUnique;
+        delete correspondance.prixUnique;
+        correspondance.prixMinimum = `${t} · Minimum`; correspondance.prixMoyen = `${t} · Moyen`; correspondance.prixMaximum = `${t} · Maximum`;
+        break;
+      }
+    }
+  }
   // Prix manquants : repris de la colonne unique, sinon des autres colonnes de prix présentes
   const colPrix = (k: 'prixMinimum' | 'prixMoyen' | 'prixMaximum') =>
     index[k] ?? index.prixUnique ?? index.prixMoyen ?? index.prixMinimum ?? index.prixMaximum!;
@@ -101,7 +123,12 @@ export function analyserTableau(brut: unknown[][]): ResultatLecture {
     if (cellules.every((c) => String(c ?? '').trim() === '')) return; // ligne vide ignorée
     // Ligne de chapitre ou en-tête répété (PDF de plusieurs pages) : pas de prix, ignorée sans erreur
     const prixBrut = String(cellules[colPrix('prixMoyen')] ?? '').trim();
-    if (reperer(cellules) || (!prixBrut && cellules.filter((c) => String(c ?? '').trim()).length <= 2)) return;
+    // Légende de page de la mercuriale officielle (« Antennes », « Epicentres », « Régions ») : ignorée
+    if (/^(antennes?|epicentres?|regions?)( ?couvertes?)? ?:?$/i.test(String(cellules[0] ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())) return;
+    // Prix « nd » (non disponible) dans la mercuriale officielle : article sans prix de référence, ignoré
+    if (['prixMinimum', 'prixMoyen', 'prixMaximum'].every((k) => /^(nd|n\/d|-+)?$/i.test(String(cellules[colPrix(k as 'prixMoyen')] ?? '').trim()))
+      && String(cellules[colPrix('prixMoyen')] ?? '').trim()) return;
+    if (reperer(cellules) || estSousEntetePrix(cellules) || (!prixBrut && cellules.filter((c) => String(c ?? '').trim()).length <= 2)) return;
     total++;
 
     const ligne: LigneMercurialeImport = {
@@ -117,7 +144,7 @@ export function analyserTableau(brut: unknown[][]): ResultatLecture {
     const problemes: string[] = [];
     if (!ligne.codeArticle) problemes.push('code article vide');
     if (!ligne.designation) problemes.push('désignation vide');
-    if (!ligne.unite && index.unite !== undefined) problemes.push('unité vide');
+    // Unité absente (ex. durées de diffusion) : « U » par défaut plutôt qu'un rejet
     if (!ligne.unite) ligne.unite = 'U';
     for (const k of ['prixMinimum', 'prixMoyen', 'prixMaximum'] as const) {
       if (!Number.isFinite(ligne[k]) || ligne[k] < 0) problemes.push(`${k} invalide`);

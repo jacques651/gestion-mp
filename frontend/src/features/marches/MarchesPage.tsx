@@ -137,7 +137,7 @@ export function MarchesPage() {
                   <td className="px-3 py-2"><p className="line-clamp-2 break-words" title={autorite}>{autorite}</p></td>
                   <td className="px-3 py-2"><p className="line-clamp-2 break-words" title={objet}>{objet}</p></td>
                   <td className="px-3 py-2"><p className="truncate" title={m.entrepriseNom ?? undefined}>{m.entrepriseNom ?? <span className="text-tk-muted">Non liée</span>}</p></td>
-                  <td className="px-3 py-2 text-xs">{dateHeure(m.dateLimiteDepot)}</td>
+                  <td className="px-3 py-2 text-xs">{m.dateLimiteDepot ? dateHeure(m.dateLimiteDepot) : '·'}</td>
                   <td className="px-3 py-2 text-xs">{formaterMontant(m.montantCautionExige)} FCFA</td>
                   <td className="space-y-1 px-3 py-2">
                     {completudes[m.id] && <PastilleCompletude c={completudes[m.id]} />}

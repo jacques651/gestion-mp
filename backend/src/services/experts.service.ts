@@ -20,7 +20,7 @@ function versLigne(d: DonneesExpert) {
     dateNaissance: texte(d.dateNaissance), nationalite: texte(d.nationalite), telephone: texte(d.telephone), email: texte(d.email),
     anneesExperience: d.anneesExperience ?? 0, langues: texte(d.langues),
     diplomes: JSON.stringify(lignesPropres<DiplomeExpert>(d.diplomes, ['annee', 'diplome', 'etablissement'])),
-    experiences: JSON.stringify(lignesPropres<ExperienceExpert>(d.experiences, ['periode', 'employeur', 'poste', 'missions'])),
+    experiences: JSON.stringify(lignesPropres<ExperienceExpert>(d.experiences, ['periode', 'employeur', 'poste', 'missions', 'maitreOuvrage'])),
     referencesTexte: (d.referencesTexte ?? '').trim(),
     inclureDiplome: d.inclureDiplome === true,
     ignorerAlertes: d.ignorerAlertes === true,
@@ -136,10 +136,11 @@ export function genererCvPdf(e: Expert, raisonSociale: string, o: OptionsCv = {}
     rubrique(4, 'Langues');
     doc.text(e.langues?.trim() || '·', gauche, doc.y, { width: largeur });
     rubrique(5, 'Expérience professionnelle');
-    tableau(['De', 'À', 'Société / Projet / Poste / Expérience technique et de gestion'], [0.12, 0.12, 0.76],
+    // Étape 3 · Colonne « Maître d'ouvrage » comme le modèle du DAO
+    tableau(['De', 'À', 'Société / Projet / Position / Expérience technique et de gestion', 'Maître d’ouvrage'], [0.1, 0.1, 0.58, 0.22],
       e.experiences.map((x) => {
         const { de, a } = decouperPeriode(x.periode);
-        return [de, a, [x.employeur, x.poste, x.missions].map((t) => t.trim()).filter(Boolean).join(' · ')];
+        return [de, a, [x.employeur, x.poste, x.missions].map((t) => t.trim()).filter(Boolean).join(' · '), x.maitreOuvrage?.trim() ?? ''];
       }));
     rubrique(6, 'Références');
     doc.text(e.referencesTexte.trim() || '·', gauche, doc.y, { width: largeur });

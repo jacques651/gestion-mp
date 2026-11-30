@@ -77,3 +77,30 @@ describe('Offre financière au format réel', () => {
     for (const f of ['Enveloppe_C_Financiere/devis_quantitatif_estimatif.pdf', 'Enveloppe_C_Financiere/bordereau_prix_unitaires.pdf']) expect(zip.includes(f)).toBe(true);
   });
 });
+
+describe('Étape 3 · Formulaires sur papier en-tête', () => {
+  it('tous les formulaires ou un seul ; code inconnu refusé ; renseignements enregistrés ; ZIP', async () => {
+    const tous = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/formulaires.pdf?date=2026-09-05` });
+    expect(tous.statusCode).toBe(200);
+    expect(tous.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/formulaires.pdf?code=litiges` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/formulaires.pdf?code=AUTRE` })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/marches/999999/formulaires.pdf' })).statusCode).toBe(404);
+    const { majEntreprise, validerMiseAJour } = await import('@backend/services/entreprise.service');
+    const e = await majEntreprise(a, { anneeEnregistrement: 2010, signataireNom: 'SAWADOGO Tongnoma Sonia Karelle', comptesBancaires: 'ECOBANK : 170258855002' });
+    expect(e).toMatchObject({ anneeEnregistrement: 2010, signataireNom: 'SAWADOGO Tongnoma Sonia Karelle', comptesBancaires: 'ECOBANK : 170258855002' });
+    expect(validerMiseAJour({ anneeEnregistrement: 3000 })).toContain('année d’enregistrement invalide');
+    const zip = (await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/dossier-complet` })).rawPayload;
+    expect(zip.includes('Enveloppe_B_Technique/formulaires_entreprise.pdf')).toBe(true);
+  });
+});
+
+describe('Étape 3 · CV au modèle du DAO', () => {
+  it('la colonne « Maître d’ouvrage » est enregistrée et le CV est généré', async () => {
+    const { creerExpert, genererCvPdf } = await import('@backend/services/experts.service');
+    const x = await creerExpert(a, { nomComplet: 'DIALLA Abzéta', postePropose: 'Chef de chantier', dateNaissance: '1996-09-07', nationalite: null, telephone: null, email: null, anneesExperience: 9, langues: null,
+      diplomes: [], experiences: [{ periode: '2025-À nos jours', employeur: 'AGRIDI SARL', poste: 'Chef de chantier', missions: 'Réhabilitation de la prison de Nouna', maitreOuvrage: 'MJDHRI' }], referencesTexte: '' });
+    expect(x.experiences[0].maitreOuvrage).toBe('MJDHRI');
+    expect((await genererCvPdf(x, 'AGRIDI SARL')).subarray(0, 5).toString()).toBe('%PDF-');
+  });
+});

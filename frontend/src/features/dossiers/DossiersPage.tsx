@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Archive, FileImage, FolderDown, Loader2, PenLine } from 'lucide-react';
 import type { MarcheVue } from '@domain/entities';
 import { court, uneLigne } from '@domain/utils/texte';
+import { ArchivesEntreprise } from '@frontend/features/dossiers/ArchivesMarche';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Explication } from '@frontend/components/Aide';
 import { getMarches, telechargerDossierComplet } from '@frontend/features/marches/marches.api';
@@ -38,7 +39,7 @@ export function DossiersPage({ marchesInitiaux }: { marchesInitiaux?: MarcheVue[
             <div className="min-w-0 flex-1">
               <Link to={`/marches/${m.id}`} className="font-semibold text-tk-accent hover:underline">{uneLigne(m.numeroDao)}</Link>
               <p className="text-sm" title={uneLigne(m.objetMarche)}>{court(uneLigne(m.objetMarche), 90)}</p>
-              <p className="text-xs text-tk-muted">Date limite : {dateFr(m.dateLimiteDepot)}</p>
+              <p className="text-xs text-tk-muted">Date limite : {m.dateLimiteDepot ? dateFr(m.dateLimiteDepot) : 'non renseignée'}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Link to={`/marches/${m.id}/lettre`} className="inline-flex items-center gap-1.5 rounded-lg border border-tk-border px-3 py-1.5 text-sm hover:bg-tk-panel hover:text-tk-accent"><PenLine className="h-4 w-4" /> Lettre</Link>
@@ -51,6 +52,8 @@ export function DossiersPage({ marchesInitiaux }: { marchesInitiaux?: MarcheVue[
           </li>
         ))}
       </ul>
+      {/* Archives · Dossiers montés enregistrés (versions figées avec tous leurs éléments) */}
+      <ArchivesEntreprise />
     </div>
   );
 }

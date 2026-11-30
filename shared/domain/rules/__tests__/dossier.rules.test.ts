@@ -54,7 +54,7 @@ describe('Checklist du dossier', () => {
     expect(statut(e, 'DQE').message).toBe('2 lignes sans prix unitaire.');
     expect(statut(e, 'DIPLOMES').message).toBe('1 diplôme à joindre.');
     expect(statut(e, 'PERSONNEL').message).toContain('année de diplôme');
-    expect(statut(e, 'MATERIEL').message).toBe('2 matériel exigés non couverts.');
+    expect(statut(e, 'MATERIEL').message).toBe('2 matériels exigés non couverts par votre parc.');
     expect(statut(e, 'MATERIEL_JUSTIFICATIFS').statut).toBe('A_COMPLETER');
   });
 });

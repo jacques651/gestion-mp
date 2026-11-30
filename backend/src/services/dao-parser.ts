@@ -189,8 +189,36 @@ export function extraireMetadonnees(texte: string): MetadonneesDao {
   if (src && !/enveloppe|lot\s*\d/i.test(src[1]) && !aCompleter(src[1])) m.sourceFinancement = coupeMot(src[1].trim().replace(/[.;,]$/, ''), 255);
 
   const lots = extraireLots(texte);
+  // Planning · Délai d'exécution : par lot si le DAO le précise, sinon commun à tous les lots
+  const delais = extraireDelais(texte);
+  for (const l of lots) { const d = delais.parLot.get(l.numero) ?? delais.global; if (d) l.delaiJours = d; }
   if (lots.length) m.lots = lots;
+  if (delais.global) m.delaiJours = delais.global;
+  else if (!lots.length && delais.parLot.size) m.delaiJours = [...delais.parLot.values()][0];
   return m;
+}
+
+/**
+ * Planning · Délais d'exécution : « délai d'exécution de quatre-vingt-dix (90) jours pour les lots 1 et 2 et trente (30) jours
+ * pour le lot 3 », « délai d'exécution : 3 mois ». Les modèles à compléter (« ____ jours », « [insérer…] ») sont ignorés.
+ */
+export function extraireDelais(texte: string): { global?: number; parLot: Map<number, number> } {
+  const parLot = new Map<number, number>();
+  let global: number | undefined;
+  for (const phrase of nettoyerTexte(texte).matchAll(/d[ée]lai\s+d.\s*ex[ée]cution[^\n]{0,260}/gi)) {
+    const p = phrase[0];
+    if (/\[|_{3,}|…{2,}|\.{5,}|minimum|variante|rapport[ée]/i.test(p.slice(0, 80))) continue;
+    for (const d of p.matchAll(/(?:\((\d{1,4})\)|\b(\d{1,4}))\s*(jours?|mois|semaines?)(?:\s+calendaires?)?(?:\s+pour\s+(?:les?\s+)?lots?\s*((?:\d+\s*(?:,|et|&)?\s*)+))?/gi)) {
+      const n = Number(d[1] ?? d[2]);
+      const jours = /mois/i.test(d[3]) ? n * 30 : /semaine/i.test(d[3]) ? n * 7 : n;
+      if (!(jours > 0 && jours <= 3650)) continue;
+      const numeros = (d[4]?.match(/\d+/g) ?? []).map(Number);
+      if (numeros.length) for (const k of numeros) { if (!parLot.has(k)) parLot.set(k, jours); }
+      else if (global === undefined) global = jours;
+    }
+    if (global !== undefined || parLot.size) break;
+  }
+  return { global, parLot };
 }
 
 const chiffres = (s: string) => lireMontantDao(s.replace(/[^\d\s  .]/g, '').trim());
