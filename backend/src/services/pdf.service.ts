@@ -37,7 +37,7 @@ export async function genererLettreSoumission(marcheId: number, entrepriseId: nu
   const entreprise = await getEntreprise(entrepriseId);
   if (!entreprise) return { ok: false, statut: 404, erreur: 'Entreprise introuvable.' };
   // Inscription simplifiée : l'IFU, facultatif à l'inscription, est obligatoire pour la lettre de soumission
-  if (!entreprise.ifu) return { ok: false, statut: 400, erreur: 'Renseignez l’IFU de votre entreprise dans « Mon entreprise » avant de générer la lettre de soumission.' };
+  if (!entreprise.ifu) return { ok: false, statut: 400, erreur: 'Renseignez l’IFU de votre entreprise dans « Fiche de l’entreprise » avant de générer la lettre de soumission.' };
 
   // Partie 5 · Même préparation que l'aperçu à l'écran (preparerLettrePartie5) : montants, signataire, validité, lieu
   const lignes = await listerLignes(marcheId);

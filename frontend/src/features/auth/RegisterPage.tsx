@@ -45,7 +45,7 @@ export function RegisterPage() {
           {champ('motDePasse', 'Mot de passe *', <Lock className="h-4 w-4" />, { type: 'password', autoComplete: 'new-password', minLength: 8, placeholder: '8 caractères min.' })}
           {champ('confirmation', 'Confirmation *', <Lock className="h-4 w-4" />, { type: 'password', autoComplete: 'new-password' })}
         </div>
-        {/* Inscription simplifiée : l'IFU se saisit plus tard dans « Mon entreprise » */}
+        {/* Inscription simplifiée : l'IFU se saisit plus tard dans « Fiche de l’entreprise » */}
         {champ('entrepriseNom', 'Entreprise *', <Building2 className="h-4 w-4" />)}
         {erreur && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{erreur}</p>}
         <button type="submit" disabled={enCours} className={boutonAuth}>

@@ -15,7 +15,7 @@ export type StatutPiece = 'VALIDE' | 'EXPIRE_BIENTOT' | 'EXPIREE';
 export interface EntrepriseResume {
   id: number;
   raisonSociale: string;
-  /** Null tant que l'IFU n'est pas saisi dans « Mon entreprise » (inscription simplifiée). */
+  /** Null tant que l'IFU n'est pas saisi dans « Fiche de l’entreprise » (inscription simplifiée). */
   ifu: string | null;
   rccm: string | null;
   regimeImposition: string;
@@ -49,7 +49,7 @@ export interface EntrepriseDetail extends EntrepriseResume {
   siteWeb?: string | null;
   boitePostale?: string | null;
   domainesActivite?: string | null;
-  /** Partie 5 · Logo importé dans « Mon entreprise » (en-tête de la lettre, page de garde) */
+  /** Partie 5 · Logo importé dans « Fiche de l’entreprise » (en-tête de la lettre, page de garde) */
   aUnLogo?: boolean;
 }
 

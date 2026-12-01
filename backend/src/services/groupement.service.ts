@@ -40,7 +40,7 @@ export async function creerGroupement(marcheId: number, mandataireId: number, ty
   if (!marche) throw new ErreurGroupement('Marché introuvable.', 404);
   const [mandataire] = await db.select().from(entreprises).where(eq(entreprises.id, mandataireId));
   // Inscription simplifiée : l'IFU du mandataire doit être saisi avant de constituer un groupement
-  if (!mandataire.ifu) throw new ErreurGroupement('Renseignez d’abord l’IFU de votre entreprise dans « Mon entreprise ».', 400);
+  if (!mandataire.ifu) throw new ErreurGroupement('Renseignez d’abord l’IFU de votre entreprise dans « Fiche de l’entreprise ».', 400);
   const erreurs = validerGroupement(type, membres, mandataire.ifu);
   if (erreurs.length) throw new ErreurGroupement(`Groupement invalide : ${erreurs.join(', ')}.`, 400);
   const [existant] = await db.select({ id: groupements.id }).from(groupements).where(eq(groupements.marcheId, marcheId));

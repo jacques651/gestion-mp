@@ -15,7 +15,7 @@ export const SECTIONS: SectionMenu[] = [
     titre: 'Phase 1 : Préparation',
     liens: [
       { vers: '/donnees-requises', libelle: 'Données requises', Icone: CheckSquare },
-      { vers: '/parametres/entreprise', libelle: 'Mon entreprise', Icone: Building2 },
+      { vers: '/parametres/entreprise', libelle: 'Fiche de l’entreprise', Icone: Building2 },
       // Libellé de la priorité 1 conservé (« Pièces SECOP » renommé « Dossier Administratif (SECOP) »)
       { vers: '/secop', libelle: 'Dossier Administratif (SECOP)', Icone: ShieldCheck },
       { vers: '/experts', libelle: 'Experts (CV)', Icone: UserCheck },

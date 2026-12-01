@@ -1,5 +1,6 @@
 // Parties 5, 6, 10 et 19.3 · Pages : fiche entreprise (IFU, logo), experts, page de garde, création de marché
 import { createElement } from 'react';
+import { ETAPES_FICHE } from '@domain/rules/fiche-entreprise.rules';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -14,12 +15,18 @@ vi.mock('@frontend/contexts/AuthContext', () => ({ useAuth: () => ({ user: { nom
 const rendre = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, el));
 
 describe('Fiche entreprise', () => {
-  const source = readFileSync(new URL('../frontend/src/features/parametres/EntreprisePage.tsx', import.meta.url), 'utf8');
-  it('IFU modifiable et import du logo (PNG/JPG, 1 Mo)', () => {
-    expect(source).not.toContain("disabled title=\"L'IFU ne peut pas être modifié\"");
-    expect(source).toContain('value={f.ifu}');
-    expect(source).toContain('accept="image/png,image/jpeg"');
-    expect(source).toContain('TAILLE_MAX_LOGO');
+  // « Mon entreprise » est fusionnée dans la fiche : IFU dans l'étape Identité, logo dans « Logo, en-tête et fiscalité »
+  const fiche = readFileSync(new URL('../frontend/src/features/parametres/FicheEntreprisePage.tsx', import.meta.url), 'utf8');
+  const visuel = readFileSync(new URL('../frontend/src/features/parametres/IdentiteVisuelle.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../frontend/src/App.tsx', import.meta.url), 'utf8');
+  it('IFU modifiable, import du logo (PNG/JPG, 1 Mo), régime d’imposition ; une seule page', () => {
+    expect(ETAPES_FICHE[0].champs.map((c) => c.cle)).toContain('ifu');
+    expect(fiche).toContain('<IdentiteVisuelle');
+    expect(visuel).toContain('accept="image/png,image/jpeg"');
+    expect(visuel).toContain('TAILLE_MAX_LOGO');
+    expect(visuel).toContain('Régime d’imposition');
+    expect(app).toContain('<Route path="/parametres/entreprise" element={<FicheEntreprisePage />} />');
+    expect(app).not.toContain('EntreprisePage }');
   });
 });
 

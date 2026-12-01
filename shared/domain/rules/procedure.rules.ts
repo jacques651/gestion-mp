@@ -69,12 +69,12 @@ export interface PieceSchema { code: string; libelle: string; origine: OriginePi
 export const SCHEMA_OFFRES: { technique: PieceSchema[]; financiere: PieceSchema[] } = {
   technique: [
     { code: 'RECU_ACHAT', libelle: 'Reçu d’achat de dossier', origine: 'A_JOINDRE', aide: 'Reçu remis par l’autorité contractante à l’achat du DAO : scan à joindre.' },
-    { code: 'PRESENTATION', libelle: 'Présentation de l’entreprise', origine: 'GENEREE', aide: 'Rédigée à partir de « Mon entreprise », du personnel, du matériel et des références.' },
-    { code: 'FORM_RENSEIGNEMENTS', libelle: 'Formulaire d’identification de l’entreprise', origine: 'GENEREE', aide: 'Rempli avec les renseignements saisis dans « Mon entreprise ».' },
+    { code: 'PRESENTATION', libelle: 'Présentation de l’entreprise', origine: 'GENEREE', aide: 'Rédigée à partir de « Fiche de l’entreprise », du personnel, du matériel et des références.' },
+    { code: 'FORM_RENSEIGNEMENTS', libelle: 'Formulaire d’identification de l’entreprise', origine: 'GENEREE', aide: 'Rempli avec les renseignements saisis dans « Fiche de l’entreprise ».' },
     { code: 'ACCORD_GROUPEMENT', libelle: 'Accord de groupement', origine: 'GENEREE', aide: 'Généré par le module Groupements quand vous soumissionnez à plusieurs.', condition: 'si groupement' },
     { code: 'GARANTIE', libelle: 'Garantie de soumission', origine: 'A_JOINDRE', aide: 'Caution bancaire (scan à joindre) ou déclaration de garantie générée.' },
     { code: 'LETTRE_SOUMISSION', libelle: 'Lettre de soumission', origine: 'GENEREE', aide: 'Générée avec le montant de l’offre en chiffres et en lettres.' },
-    { code: 'PROCURATION', libelle: 'Procuration écrite', origine: 'GENEREE', aide: 'Générée si un mandataire signe à la place du gérant (« Mon entreprise »).', condition: 'si un mandataire signe' },
+    { code: 'PROCURATION', libelle: 'Procuration écrite', origine: 'GENEREE', aide: 'Générée si un mandataire signe à la place du gérant (« Fiche de l’entreprise »).', condition: 'si un mandataire signe' },
     { code: 'SECOP', libelle: 'Pièces administratives', origine: 'SECOP', aide: 'Attestations (CNSS, impôts, AJT…) reprises du Dossier administratif, contrôlées à la date limite.' },
     { code: 'ENGAGEMENT_DEONTOLOGIE', libelle: 'Engagement à respecter le code d’éthique', origine: 'GENEREE', aide: 'Lettre d’engagement générée au nom du signataire.' },
     { code: 'FICHES_TECHNIQUES', libelle: 'Fiches techniques', origine: 'A_JOINDRE', aide: 'Documentation des produits proposés, fournie par le fabricant ou le fournisseur.' },

@@ -19,7 +19,7 @@ test('parcours complet de soumission', async ({ page }) => {
   });
 
   await test.step('3. Fiche entreprise complétée et enregistrée', async () => {
-    await page.getByRole('link', { name: 'Mon entreprise' }).click();
+    await page.getByRole('link', { name: 'Fiche de l’entreprise' }).click();
     await page.getByLabel('Adresse', { exact: true }).fill('01 BP 5678 Ouagadougou 01');
     await page.getByLabel('Téléphone', { exact: true }).fill('+226 25 36 00 00');
     await page.getByLabel('Email', { exact: true }).fill('contact@btpsahel.bf');

@@ -302,7 +302,7 @@ export function MarcheDetailPage() {
           <p className="font-semibold">Lettre de soumission et dossier complet</p>
           {manquants.length > 0 ? (
             <p className="mt-1 text-sm text-orange-600 dark:text-orange-300">
-              À compléter dans <Link to="/parametres/entreprise" className="font-semibold underline">Mon entreprise</Link> : {manquants.join(', ')} (sinon « · » dans la lettre).
+              À compléter dans <Link to="/parametres/entreprise" className="font-semibold underline">Fiche de l’entreprise</Link> : {manquants.join(', ')} (sinon « · » dans la lettre).
             </p>
           ) : <p className="mt-1 text-sm text-tk-muted">Modèle de la Partie 5 du manuel, montants issus des lignes ci-dessous.</p>}
         </div>

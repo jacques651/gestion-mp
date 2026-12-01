@@ -9,7 +9,7 @@ export interface InscriptionData {
   email: string;
   motDePasse: string;
   entrepriseNom: string;
-  /** Facultatif : l'IFU peut être saisi plus tard dans « Mon entreprise ». */
+  /** Facultatif : l'IFU peut être saisi plus tard dans « Fiche de l’entreprise ». */
   entrepriseIfu?: string | null;
   regimeImposition?: string;
 }

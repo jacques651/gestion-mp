@@ -7,7 +7,7 @@ import {
 export const entreprises = pgTable('entreprises', {
   id: serial('id').primaryKey(),
   raisonSociale: varchar('raison_sociale', { length: 255 }).notNull(),
-  // Inscription simplifiée : IFU facultatif à la création du compte, saisi ensuite dans « Mon entreprise »
+  // Inscription simplifiée : IFU facultatif à la création du compte, saisi ensuite dans « Fiche de l’entreprise »
   ifu: varchar('ifu', { length: 50 }).unique(),
   rccm: varchar('rccm', { length: 50 }),
   regimeImposition: varchar('regime_imposition', { length: 10 }).notNull().default('RNI'),

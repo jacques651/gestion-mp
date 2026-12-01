@@ -25,6 +25,7 @@ export const ETAPES_FICHE: EtapeFiche[] = [
   ] },
   { code: 'DIRECTION', titre: 'Direction et signature', aide: 'La personne qui signe les offres.', champs: [
     { cle: 'promoteurNom', libelle: 'Nom du promoteur', requis: false },
+    { cle: 'promoteurSexe', libelle: 'Sexe du promoteur', requis: false },
     { cle: 'signataireNom', libelle: 'Nom du signataire (gérant)', requis: true },
     { cle: 'qualiteSignataire', libelle: 'Qualité du signataire', requis: true, aide: 'Ex. : Le Gérant, La Directrice générale' },
     { cle: 'mandataireNom', libelle: 'Mandataire (s’il signe à la place du gérant)', requis: false },

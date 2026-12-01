@@ -30,7 +30,6 @@ import { NouveauProjetPage } from '@frontend/features/offres/NouveauProjetPage';
 import { CreateMarchePage } from '@frontend/features/offres/CreateMarchePage';
 import { ImportDaoPage } from '@frontend/features/offres/ImportDaoPage';
 import { MarcheDetailPage } from '@frontend/features/offres/MarcheDetailPage';
-import { EntreprisePage } from '@frontend/features/parametres/EntreprisePage';
 import { SimulateurDeboursePage } from '@frontend/features/soumission/SimulateurDeboursePage';
 import { CreateGroupementPage } from '@frontend/features/groupements/CreateGroupementPage';
 import { MotDePassePage } from '@frontend/features/auth/MotDePassePage';
@@ -55,7 +54,7 @@ const TITRES: Record<string, string> = {
   '/fichiers-importes': 'Fichiers importés',
   '/parametres/validation': 'Équipe et validation',
   '/marches/importer': 'Importer un DAO',
-  '/parametres/entreprise': 'Mon entreprise',
+  '/parametres/entreprise': 'Fiche de l’entreprise',
   '/simulateur-debourse': 'Simulateur de déboursé sec',
   '/changer-mot-de-passe': 'Mot de passe',
 };
@@ -99,7 +98,7 @@ function Coquille() {
             <Route path="/marches/:id/prix" element={<LaboratoirePrixPage />} />
             <Route path="/marches/:id/groupement/nouveau" element={<CreateGroupementPage />} />
             <Route path="/simulateur-debourse" element={<SimulateurDeboursePage />} />
-            <Route path="/parametres/entreprise" element={<EntreprisePage />} />
+            <Route path="/parametres/entreprise" element={<FicheEntreprisePage />} />
             <Route path="/changer-mot-de-passe" element={<MotDePassePage />} />
             <Route path="/compte/mot-de-passe" element={<Navigate to="/changer-mot-de-passe" replace />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />

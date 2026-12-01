@@ -17,7 +17,7 @@ export interface InscriptionData {
   email: string;
   motDePasse: string;
   entrepriseNom: string;
-  /** Facultatif : saisi plus tard dans « Mon entreprise ». */
+  /** Facultatif : saisi plus tard dans « Fiche de l’entreprise ». */
   entrepriseIfu?: string;
 }
 

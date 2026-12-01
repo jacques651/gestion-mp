@@ -15,7 +15,7 @@ export function droitsValidation(p: {
   etat: EtatValidation; niveau: number; niveaux: number; utilisateurId: number;
   validateursNiveau: number[]; cycle: EtapeHistorique[];
 }): DroitsValidation {
-  if (p.niveaux < 2) return { peutSoumettre: false, peutValider: false, peutRenvoyer: false, raison: 'Circuit de validation non configuré (Mon entreprise › Validation).' };
+  if (p.niveaux < 2) return { peutSoumettre: false, peutValider: false, peutRenvoyer: false, raison: 'Circuit de validation non configuré (Fiche de l’entreprise › Équipe, validation et signature).' };
   if (p.etat === 'MONTAGE') return { peutSoumettre: true, peutValider: false, peutRenvoyer: false, raison: null };
   if (p.etat === 'VALIDE') return { peutSoumettre: false, peutValider: false, peutRenvoyer: false, raison: 'Dossier validé à tous les niveaux.' };
   if (!p.validateursNiveau.includes(p.utilisateurId)) return { peutSoumettre: false, peutValider: false, peutRenvoyer: false, raison: `En attente du niveau ${p.niveau} : vous n’en êtes pas validateur.` };

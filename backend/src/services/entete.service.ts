@@ -4,7 +4,7 @@ import { cheminLogo } from '@backend/services/logo.service';
 
 export interface EnteteDocument { logo: string | null; nom: string; texte: string | null }
 
-/** En-tête de l'entreprise (logo s'il existe, texte personnalisé saisi dans « Mon entreprise »). */
+/** En-tête de l'entreprise (logo s'il existe, texte personnalisé saisi dans « Fiche de l’entreprise »). */
 export function enteteEntreprise(entrepriseId: number, nom: string, texte: string | null | undefined, avecLogo = true): EnteteDocument {
   return { logo: avecLogo ? cheminLogo(entrepriseId) : null, nom, texte: texte?.trim() || null };
 }
@@ -35,7 +35,7 @@ export function dessinerEntete(doc: PDFKit.PDFDocument, e: EnteteDocument, coule
 export function piedEntreprise(e: { adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null; comptesBancaires?: string | null }): string {
   return [[e.adresse, e.telephone ? `Tél : ${e.telephone}` : null, e.email ? `E-mail : ${e.email}` : null].filter(Boolean).join(' · '),
     [e.ifu ? `IFU : ${e.ifu}` : null, e.rccm ? `RCCM : ${e.rccm}` : null].filter(Boolean).join(' · '),
-    // Étape 3 · Comptes bancaires (une ou plusieurs lignes saisies dans « Mon entreprise »)
+    // Étape 3 · Comptes bancaires (une ou plusieurs lignes saisies dans « Fiche de l’entreprise »)
     e.comptesBancaires?.replace(/\s*\n\s*/g, ' · ').trim() || null].filter(Boolean).join('\n');
 }
 

@@ -129,7 +129,7 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
   const champsEntreprise = (champs: (keyof EtatDonneesDossier['entreprise'])[]) => {
     const LIB: Record<string, string> = { ifu: 'IFU', adresse: 'adresse', telephone: 'téléphone', email: 'email', rccm: 'RCCM', qualiteSignataire: 'qualité du signataire', anneeEnregistrement: 'année d’enregistrement', signataireNom: 'nom du signataire' };
     const vides = champs.filter((k) => e.entreprise[k] !== undefined && !e.entreprise[k]?.trim());
-    return vides.length ? manque(`À saisir dans « Mon entreprise » : ${vides.map((k) => LIB[k]).join(', ')}.`) : ok;
+    return vides.length ? manque(`À saisir dans « Fiche de l’entreprise » : ${vides.map((k) => LIB[k]).join(', ')}.`) : ok;
   };
   switch (code) {
     case 'GARDE_TECHNIQUE': case 'GARDE_FINANCIERE': return champsEntreprise(['ifu']);

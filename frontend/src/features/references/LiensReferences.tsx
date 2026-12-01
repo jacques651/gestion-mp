@@ -1,4 +1,4 @@
-// Partie 8 et 10 · Accès aux références de l'entreprise depuis « Mon entreprise »
+// Partie 8 et 10 · Accès aux références de l'entreprise depuis « Fiche de l’entreprise »
 import { Link } from 'react-router-dom';
 import { History, Truck } from 'lucide-react';
 

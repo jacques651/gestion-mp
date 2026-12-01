@@ -1,21 +1,24 @@
-// Fiche entreprise · Assistant de démarrage : toutes les informations de l'entreprise en 6 étapes
-// (identité, coordonnées, direction et signature, banque, domaines d'activité, références).
+// Fiche entreprise · toutes les informations de l'entreprise en 7 étapes (remplace « Mon entreprise ») :
+// identité, coordonnées, direction et signature, banque, domaines d'activité, logo et en-tête, références.
 // Proposé à l'ouverture de la plateforme tant que la fiche est incomplète ; on peut le reprendre plus tard.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, CircleDot, History, Landmark, Loader2, MapPin, PenTool, Tags } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, CircleDot, History, ImagePlus, Landmark, Loader2, MapPin, PenTool, Tags } from 'lucide-react';
 import type { EntrepriseDetail, MarcheSimilaire } from '@domain/entities';
 import { ETAPES_FICHE, completudeFiche, type ChampFiche } from '@domain/rules/fiche-entreprise.rules';
 import { DOMAINES, grouperParDomaine } from '@domain/rules/domaines.rules';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { getEntreprise, majEntreprise } from '@frontend/features/parametres/entreprise.api';
 import { listerSimilaires } from '@frontend/features/references/references.api';
+import { IdentiteVisuelle } from '@frontend/features/parametres/IdentiteVisuelle';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
-const ICONES = [Building2, MapPin, PenTool, Landmark, Tags, History];
+const ICONES = [Building2, MapPin, PenTool, Landmark, Tags, ImagePlus, History];
 /** Clé de session : « compléter plus tard » (l'assistant n'est plus proposé jusqu'à la prochaine connexion). */
 export const CLE_PLUS_TARD = 'gmp-fiche-plus-tard';
-export const ETAPE_REFERENCES = ETAPES_FICHE.length;
+/** Étape « Logo, en-tête et fiscalité », puis « Références » */
+export const ETAPE_VISUEL = ETAPES_FICHE.length;
+export const ETAPE_REFERENCES = ETAPES_FICHE.length + 1;
 
 /** Domaines cochés ↔ texte enregistré (« Énergie solaire, Groupes électrogènes, … ») */
 const lireDomaines = (t: string | null | undefined) => (t ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -43,7 +46,7 @@ export function FicheEntreprisePage() {
   const fiche = completudeFiche(e ? { ...e, ...valeurs, anneeEnregistrement: valeurs.anneeEnregistrement ? Number(valeurs.anneeEnregistrement) : null } : null);
 
   async function enregistrer(suivante: number) {
-    if (etape >= ETAPE_REFERENCES) { setEtape(suivante); return; }
+    if (etape >= ETAPE_VISUEL) { setEtape(suivante); return; }
     setErreur(null);
     const s = ETAPES_FICHE[etape];
     const d: Record<string, unknown> = {};
@@ -61,12 +64,15 @@ export function FicheEntreprisePage() {
   const plusTard = () => { try { sessionStorage.setItem(CLE_PLUS_TARD, '1'); } catch { /* stockage indisponible */ } navigate('/dashboard'); };
   const domaines = lireDomaines(valeurs.domainesActivite);
   const basculerDomaine = (libelle: string) => setValeurs((v) => ({ ...v, domainesActivite: (domaines.includes(libelle) ? domaines.filter((x) => x !== libelle) : [...domaines, libelle]).join(', ') }));
-  const etapes = [...ETAPES_FICHE.map((s) => ({ titre: s.titre, faite: s.champs.every((c) => !c.requis || String(valeurs[c.cle] ?? '').trim()) })), { titre: 'Références', faite: refs.length > 0 }];
+  const etapes = [...ETAPES_FICHE.map((s) => ({ titre: s.titre, faite: s.champs.every((c) => !c.requis || String(valeurs[c.cle] ?? '').trim()) })),
+    { titre: 'Logo et en-tête', faite: !!e?.aUnLogo }, { titre: 'Références', faite: refs.length > 0 }];
 
   return (
     <div className="mx-auto w-full space-y-6">
       <PageBanner titre="Fiche de l’entreprise" description="Renseignez une fois toutes les informations de l’entreprise : elles remplissent automatiquement vos dossiers, formulaires et en-têtes."
         icone={<Building2 className="h-5 w-5" />} />
+      {/* Lot 4 · équipe et circuit de validation */}
+      <Link to="/parametres/validation" className="inline-block text-sm font-semibold text-tk-accent hover:underline">Équipe, validation et signature</Link>
 
       {/* Progression */}
       <div className="rounded-xl border border-tk-border bg-tk-card p-4">
@@ -75,7 +81,7 @@ export function FicheEntreprisePage() {
           {!fiche.complete && <span className="text-tk-muted">{fiche.manquants.length} information{fiche.manquants.length > 1 ? 's' : ''} obligatoire{fiche.manquants.length > 1 ? 's' : ''} à saisir</span>}
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-tk-panel"><div className="h-full rounded-full bg-tk-accent transition-all" style={{ width: `${fiche.pourcentage}%` }} /></div>
-        <ol className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        <ol className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
           {etapes.map((s, i) => {
             const Icone = ICONES[i];
             return (
@@ -94,7 +100,13 @@ export function FicheEntreprisePage() {
 
       {!e ? <p className="text-sm text-tk-muted">{erreur ?? 'Chargement…'}</p> : (
         <div className="rounded-xl border border-tk-border bg-tk-card p-5">
-          {etape < ETAPE_REFERENCES ? (() => {
+          {etape === ETAPE_VISUEL ? (
+            <>
+              <h2 className="text-lg font-semibold">{ETAPE_VISUEL + 1}. Logo, en-tête et fiscalité</h2>
+              <p className="mb-4 text-sm text-tk-muted">Le logo et l’en-tête habillent tous vos documents ; le régime d’imposition décide du calcul HT/TTC.</p>
+              <IdentiteVisuelle entreprise={e} onChange={setE} />
+            </>
+          ) : etape < ETAPE_REFERENCES ? (() => {
             const s = ETAPES_FICHE[etape];
             return (
               <>
@@ -120,9 +132,15 @@ export function FicheEntreprisePage() {
                     {s.champs.map((c) => (
                       <label key={c.cle} className="text-sm text-tk-muted">
                         {c.libelle}{c.requis && <span className="text-red-500"> *</span>}
-                        <input className={`${champ} mt-1`} value={valeurs[c.cle] ?? ''} placeholder={c.aide}
+                        {c.cle === 'promoteurSexe' ? (
+                          <select className={`${champ} mt-1`} value={valeurs[c.cle] ?? ''} onChange={(ev) => setValeurs((v) => ({ ...v, promoteurSexe: ev.target.value }))}>
+                            <option value="">·</option><option value="Masculin">Masculin</option><option value="Féminin">Féminin</option>
+                          </select>
+                        ) : <input className={`${champ} mt-1`} value={valeurs[c.cle] ?? ''} placeholder={c.aide}
                           type={c.cle === 'anneeEnregistrement' ? 'number' : c.cle === 'email' ? 'email' : 'text'}
-                          onChange={(ev) => setValeurs((v) => ({ ...v, [c.cle as ChampFiche]: ev.target.value }))} />
+                          onChange={(ev) => setValeurs((v) => ({ ...v, [c.cle as ChampFiche]: ev.target.value }))} />}
+                        {/* Inscription simplifiée : IFU pas encore renseigné */}
+                        {c.cle === 'ifu' && !e.ifu && <span className="mt-1 block text-xs text-orange-700 dark:text-orange-300">Saisissez votre IFU ici. Il est obligatoire pour générer la lettre de soumission.</span>}
                       </label>
                     ))}
                   </div>
@@ -178,7 +196,7 @@ let ficheVerifiee = false;
  * Renvoie le chemin vers lequel aller, ou null.
  */
 export async function verifierFicheAOuverture(chemin: string, lire = getEntreprise): Promise<string | null> {
-  if (ficheVerifiee || chemin === '/bienvenue') return null;
+  if (ficheVerifiee || chemin === '/bienvenue' || chemin === '/parametres/entreprise') return null;
   ficheVerifiee = true;
   try { if (sessionStorage.getItem(CLE_PLUS_TARD)) return null; } catch { /* stockage indisponible */ }
   try { return completudeFiche(await lire()).complete ? null : '/bienvenue'; } catch { return null; }

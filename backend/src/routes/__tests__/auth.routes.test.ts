@@ -195,7 +195,7 @@ describe('Inscription simplifiée (IFU facultatif)', () => {
     const fs2 = await import('node:fs');
     const source = fs2.readFileSync(new URL('../../../../frontend/src/features/auth/RegisterPage.tsx', import.meta.url), 'utf8');
     expect(source).not.toContain("'entrepriseIfu'");
-    const page = fs2.readFileSync(new URL('../../../../frontend/src/features/parametres/EntreprisePage.tsx', import.meta.url), 'utf8');
+    const page = fs2.readFileSync(new URL('../../../../frontend/src/features/parametres/FicheEntreprisePage.tsx', import.meta.url), 'utf8');
     expect(page).toContain('Saisissez votre IFU ici. Il est obligatoire pour générer la lettre de soumission.');
   });
 });
