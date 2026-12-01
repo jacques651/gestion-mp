@@ -2,7 +2,8 @@
 import { useState, type FormEvent } from 'react';
 import { X, Loader2, Plus } from 'lucide-react';
 import { EPICENTRES, type EntrepriseResume, type MarcheVue } from '@domain/entities';
-import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
+import { joindreDao } from '@frontend/features/dossiers/archives.api';
+import { ChampDao, ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
 import { creerMarche } from '@frontend/features/marches/marches.api';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
@@ -24,6 +25,7 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
     epicentreExecution: EPICENTRES[0] as string, dateLimiteDepot: '', montantCautionExige: '',
   });
   const [projet, setProjet] = useState(PROJET_VIDE);
+  const [dao, setDao] = useState<File | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const maj = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -35,9 +37,12 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
     if (f.dateLimiteDepot && new Date(f.dateLimiteDepot).getTime() <= Date.now()) return setErreur('La date limite de dépôt doit être dans le futur.');
     const caution = Number(f.montantCautionExige);
     if (!(caution > 0)) return setErreur('Le montant de la caution doit être positif.');
+    if (!dao) return setErreur('Joignez le DAO du dossier : sans DAO, pas de dossier.');
     setEnCours(true);
     try {
-      onCree(await creerMarche({ ...f, entrepriseId: Number(f.entrepriseId), montantCautionExige: caution, ...versApiProjet(projet) }));
+      const m = await creerMarche({ ...f, entrepriseId: Number(f.entrepriseId), montantCautionExige: caution, ...versApiProjet(projet) });
+      await joindreDao(m.id, dao);
+      onCree(m);
     } catch (e) {
       setErreur((e as Error).message);
     } finally {
@@ -61,6 +66,7 @@ export function MarcheFormModal({ entreprises, onFermer, onCree }: {
         </label>
         {/* Projet · type de procédure et nature du marché */}
         <ChampsProjet valeurs={projet} onChange={setProjet} className="sm:col-span-2" />
+        <ChampDao fichier={dao} onChange={setDao} className="sm:col-span-2" />
         <label className="text-sm text-tk-muted">Numéro du DAO
           <input required className={`${champ} mt-1`} placeholder="AOO N°2026-042" value={f.numeroDao} onChange={maj('numeroDao')} />
         </label>

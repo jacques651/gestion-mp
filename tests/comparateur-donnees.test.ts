@@ -42,7 +42,7 @@ describe('Données requises', () => {
     const html = rendre(createElement(Sidebar));
     // Priorité 7 : le tableau de bord passe en phase 4 ; « Données requises » ouvre la phase 1
     expect(html.indexOf('Données requises')).toBeGreaterThan(html.indexOf('Phase 1 : Préparation'));
-    expect(html.indexOf('Données requises')).toBeLessThan(html.indexOf('Nouveau marché'));
+    expect(html.indexOf('Données requises')).toBeLessThan(html.indexOf('Nouveau projet'));
     expect(html).toContain('Comparateur de prix');
   });
 });

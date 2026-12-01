@@ -1,4 +1,5 @@
 // Partie 19.2 — Service de vérification d'une ligne d'offre financière
+import { conditionEnVigueur } from '@backend/services/mercuriale.service';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { mercurialePrix, type MercurialePrix } from '@backend/db/schema';
@@ -21,12 +22,11 @@ function versArticleMetier(l: MercurialePrix): ArticleMercuriale {
 }
 
 export async function verifierLigneOffre(prixSaisi: number, codeArticle: string, epicentre: string) {
-  // Version la plus récente de la mercuriale pour cet article et cet épicentre
+  // Historique · article de la mercuriale en vigueur de l'épicentre
   const [ligne] = await db
     .select()
     .from(mercurialePrix)
-    .where(and(eq(mercurialePrix.codeArticle, codeArticle), eq(mercurialePrix.epicentre, epicentre)))
-    .orderBy(desc(mercurialePrix.anneeVersion))
+    .where(and(eq(mercurialePrix.codeArticle, codeArticle), await conditionEnVigueur(epicentre)))
     .limit(1);
 
   const article = ligne ? versArticleMetier(ligne) : undefined;

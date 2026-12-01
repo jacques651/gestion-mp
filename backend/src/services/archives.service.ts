@@ -1,6 +1,7 @@
 // Archives · Enregistrement de chaque dossier monté avec tous ses éléments, en versions figées :
 // DAO d'origine, dossier final (offres technique et financière, ORIGINAL et COPIE), dossier complet (ZIP des enveloppes),
 // mercuriale utilisée, données du marché (JSON) et pièces jointes. Un ZIP par version, dans data/archives/entreprise-<id>/.
+import { fichierMercuriale } from '@backend/services/historique-fichiers.service';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZipArchive } from '@archiver/archiver';
@@ -78,9 +79,13 @@ export async function archiverDossier(marcheId: number, entrepriseId: number, li
   const complet = await genererDossierComplet(marcheId, entrepriseId, o);
   if (complet.ok) fichiers.push({ chemin: `03_Dossier_complet/${complet.nomFichier}`, contenu: complet.zip });
 
-  // 4. Mercuriale : version de l'épicentre au moment de l'enregistrement, et articles utilisés par les lignes
+  // 4. Mercuriale : la version qui a guidé ce dossier (fichier d'origine si conservé, et ses articles), contrôle des lignes
   const lignes = await listerLignes(marcheId);
-  const articles = await listerArticles(m.epicentreExecution);
+  const articles = await listerArticles(m.epicentreExecution, marcheId);
+  if (m.mercurialeVersionId) {
+    const f = await fichierMercuriale(m.mercurialeVersionId);
+    if (f) fichiers.push({ chemin: `04_Mercuriale/${nettoyerNomFichier(path.basename(f.nom, path.extname(f.nom))) || 'mercuriale'}${path.extname(f.chemin)}`, contenu: fs.readFileSync(f.chemin) });
+  }
   if (articles.length) {
     fichiers.push({ chemin: `04_Mercuriale/mercuriale_${nettoyerNomFichier(m.epicentreExecution)}_${articles[0].anneeVersion}.csv`,
       contenu: versCsv(['Code article', 'Désignation', 'Unité', 'Prix minimum', 'Prix moyen', 'Prix maximum', 'Année'], articles.map((a) => [a.codeArticle, a.designation, a.unite, a.prixMinimum, a.prixMoyen, a.prixMaximum, a.anneeVersion])) });

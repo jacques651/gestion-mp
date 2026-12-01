@@ -12,6 +12,14 @@ const dossier = path.join(racine, 'licence-fournisseur');
 const fichierPrive = path.join(dossier, 'cle-privee.pem');
 const fichierPublicTs = path.join(racine, 'backend/src/licence/cle-publique.ts');
 
+// Garde-fou : une clé publique officielle est déjà en place (licences vendues). En créer une autre
+// rendrait toutes ces licences invalides. Ailleurs que sur le PC d'origine, utiliser la clé chiffrée.
+const dejaEnPlace = /BEGIN PUBLIC KEY/.test(fs.readFileSync(fichierPublicTs, 'utf8'));
+if (dejaEnPlace && !fs.existsSync(fichierPrive) && !process.argv.includes('--force')) {
+  console.error('Une clé publique officielle existe déjà. Ne créez pas de nouvelle paire : utilisez « npm run licence:generer » (clé chiffrée, phrase secrète).');
+  console.error('Pour vraiment repartir de zéro (toutes les licences existantes deviendront invalides) : npm run licence:init -- --force');
+  process.exit(1);
+}
 fs.mkdirSync(dossier, { recursive: true });
 let clePublique;
 if (fs.existsSync(fichierPrive)) {

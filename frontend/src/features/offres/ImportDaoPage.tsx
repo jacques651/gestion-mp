@@ -1,15 +1,16 @@
 // Partie 3.1 du manuel (conformité) · Import d'un DAO natif : métadonnées et DQE pré-remplis, vérifiés puis enregistrés
 import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileUp, Loader2, Plus, Trash2, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
 import { EPICENTRES, type ArticleMercuriale, type ResultatAnalyseDao } from '@domain/entities';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { nettoyerTexte } from '@domain/utils/texte';
+import { LienFichiersImportes } from '@frontend/features/dossiers/FichiersImportesPage';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
 import { OptionImagesOcr } from '@frontend/features/offres/OptionImagesOcr';
 import { ParametresLot } from '@frontend/features/offres/ParametresLot';
-import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
+import { ChampsProjet, PROJET_VIDE, lireProjetAdresse, versApiProjet } from '@frontend/features/offres/ChampsProjet';
 import { detecterProcedure } from '@domain/rules/procedure.rules';
 import { analyserDao as analyserDaoApi } from '@frontend/features/offres/dao.api';
 import { ErreurApi } from '@frontend/lib/http';
@@ -101,7 +102,8 @@ export function ImportDaoPage() {
   const [creation, setCreation] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   // Projet · type de procédure (déduit du numéro du DAO) et nature du marché
-  const [projet, setProjet] = useState(PROJET_VIDE);
+  const [adresse] = useSearchParams();
+  const [projet, setProjet] = useState(() => lireProjetAdresse(adresse));
   // Marché déjà créé si une ligne a été refusée ensuite (évite de le recréer en double)
   const [marcheCree, setMarcheCree] = useState<number | null>(null);
 
@@ -153,7 +155,8 @@ export function ImportDaoPage() {
         autoriteContractante: nettoyerTexte(m.autorite ?? ''), nomPrm: nettoyerTexte(m.nomPrm ?? ''),
         dateLimite: nettoyerTexte(m.dateLimite ?? ''), heure: nettoyerTexte(m.heureLimite ?? '09:00'), caution: m.caution !== undefined ? String(m.caution) : '',
       }));
-      setProjet({ ...PROJET_VIDE, typeProcedure: detecterProcedure(`${m.numeroDao ?? ''} ${m.objet ?? ''}`) ?? '' });
+      // Choix fait dans « Créer un nouveau projet » conservé ; sinon procédure déduite du DAO
+      setProjet((p) => (p.typeProcedure ? p : { ...PROJET_VIDE, natureMarche: p.natureMarche, typeProcedure: detecterProcedure(`${m.numeroDao ?? ''} ${m.objet ?? ''}`) ?? '' }));
       // Partie 3.1 · Plusieurs lots : le 1er est proposé, avec son enveloppe, sa caution et son DQE
       const lots = m.lots ?? [];
       if (lots.length) choisirLot(r, lots[0].numero);
@@ -226,6 +229,8 @@ export function ImportDaoPage() {
           ...(Number.isInteger(Number(f.delai)) && Number(f.delai) > 0 ? { delaiExecutionJours: Number(f.delai) } : {}),
           // Archives · DAO d'origine conservé à l'analyse
           ...(resultat?.fichierDao ? { fichierDao: resultat.fichierDao, nomFichierDao: resultat.nomFichierDao } : {}),
+          // Lettre de soumission · modèle du DAO repris tel quel
+          ...(resultat?.modeleLettre ? { modeleLettre: resultat.modeleLettre } : {}),
           // Partie 10 · Tableaux sans unité (hors DQE des lots) : matériel minimum exigé par le DAO
           materielExige: (resultat?.tableaux ?? [])
             .filter((t, i) => !(resultat?.metadonnees.lots ?? []).some((l) => l.tableau === i) && t.lignes.every((l) => !l.unite))
@@ -267,6 +272,8 @@ export function ImportDaoPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageBanner titre="Importer un DAO" description="PDF natif (téléchargé sur le site de la DGCMEF) ou DAO scanné (OCR, si le module est installé)"
         icone={<FileUp className="h-5 w-5" />} />
+      {/* Historique · toutes les mercuriales et tous les DAO importés restent téléchargeables */}
+      <LienFichiersImportes />
 
       {/* Zone de dépôt */}
       <div

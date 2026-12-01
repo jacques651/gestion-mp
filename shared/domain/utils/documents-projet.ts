@@ -20,7 +20,8 @@ const valeur = (v: unknown) => (v === null || v === undefined || String(v).trim(
 export function construirePresentation(d: DonneesFormulaire, moyens: { experts: number; materiels: number }): Formulaire {
   const e = d.entreprise;
   const depuis = e.anneeEnregistrement ? `, créée en ${e.anneeEnregistrement}` : '';
-  const refs = [...d.similaires].sort((a, b) => b.annee - a.annee).slice(0, 8);
+  // Références déjà triées : celles du domaine du marché d'abord
+  const refs = d.similaires.slice(0, 8);
   return {
     titre: 'PRÉSENTATION DE L’ENTREPRISE',
     paragraphes: [
@@ -29,13 +30,18 @@ export function construirePresentation(d: DonneesFormulaire, moyens: { experts: 
     ],
     tableau: { entetes: ['Rubrique', 'Renseignement'], largeurs: [0.38, 0.62], lignes: [
       ['Raison sociale', e.raisonSociale],
+      ['Forme juridique', valeur(e.formeJuridique)],
+      ['Capital social', e.capitalSocial ? `${e.capitalSocial} F CFA` : '·'],
       ['Numéro IFU', valeur(e.ifu)],
       ['Numéro RCCM', valeur(e.rccm)],
+      ['Numéro CNSS', valeur(e.numeroCnss)],
       ['Année d’enregistrement', valeur(e.anneeEnregistrement)],
       ['Catégorie / agrément', valeur(e.categorie)],
       ['Adresse', valeur(e.adresse)],
-      ['Téléphone', valeur(e.telephone)],
+      ['Téléphone', [e.telephone, e.telephone2].filter((x) => x?.trim()).join(' / ') || '·'],
       ['Email', valeur(e.email)],
+      ['Site web', valeur(e.siteWeb)],
+      ['Domaines d’activité', valeur(e.domainesActivite)],
       ['Promoteur', valeur(e.promoteurNom)],
       ['Représentant légal', [e.signataireNom, e.qualiteSignataire].filter((x) => x?.trim()).join(', ') || '·'],
     ] },

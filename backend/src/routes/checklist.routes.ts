@@ -20,15 +20,25 @@ export async function checklistRoutes(app: FastifyInstance): Promise<void> {
     (await checklistMarche(Number(req.params.id), entrepriseCourante(req))) ?? reply.code(404).send({ erreur: 'Marché introuvable.' }));
 
   /** Choix sans fichier : « NEANT » (formulaires concernés) ou « NON_EXIGEE » (pièce non demandée par ce DAO). */
-  app.put<ParamsPiece & { Body: { statut?: string } }>('/api/marches/:id/checklist/:code', async (req, reply) => {
+  /** Lot 6 · « DEROGATION » : passer outre une pièce incomplète, avec un motif (l'avertissement reste affiché). */
+  app.put<ParamsPiece & { Body: { statut?: string; motif?: string } }>('/api/marches/:id/checklist/:code', async (req, reply) => {
     const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
     if (!m) return reply.code(404).send({ erreur: 'Marché introuvable.' });
     const def = PIECES_DOSSIER.find((p) => p.code === req.params.code);
     if (!def) return reply.code(404).send({ erreur: 'Pièce inconnue.' });
     const statut = req.body?.statut;
-    if (statut !== 'NEANT' && statut !== 'NON_EXIGEE') return reply.code(400).send({ erreur: 'Statut attendu : NEANT ou NON_EXIGEE.' });
+    if (statut === 'DEROGATION') {
+      const motif = String(req.body?.motif ?? '').replace(/\s+/g, ' ').trim();
+      if (motif.length < 3 || motif.length > 300) return reply.code(400).send({ erreur: 'Indiquez le motif (3 à 300 caractères) pour passer outre.' });
+      const c = await checklistMarche(m.id, entrepriseCourante(req));
+      const el = c?.elements.find((x) => x.code === def.code);
+      if (!el || (el.statut !== 'A_COMPLETER' && el.statut !== 'EXPIREE')) return reply.code(400).send({ erreur: 'Seule une pièce incomplète peut être passée outre.' });
+      await enregistrerSaisie(m.id, entrepriseCourante(req), def.code, { statut, motif });
+      return checklistMarche(m.id, entrepriseCourante(req));
+    }
+    if (statut !== 'NEANT' && statut !== 'NON_EXIGEE') return reply.code(400).send({ erreur: 'Statut attendu : NEANT, NON_EXIGEE ou DEROGATION.' });
     if (statut === 'NEANT' && def.nature !== 'NEANT') return reply.code(400).send({ erreur: 'Cette pièce ne peut pas être déclarée « NÉANT ».' });
-    await enregistrerSaisie(m.id, entrepriseCourante(req), def.code, { statut, fichier: null, nomOrigine: null, dateExpiration: null });
+    await enregistrerSaisie(m.id, entrepriseCourante(req), def.code, { statut, fichier: null, nomOrigine: null, dateExpiration: null, motif: null });
     return checklistMarche(m.id, entrepriseCourante(req));
   });
 

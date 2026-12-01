@@ -20,7 +20,7 @@ export function typeFichier(t: Buffer): TypeFichier | null {
   return null;
 }
 
-const dossierEntreprise = (entrepriseId: number) => path.resolve(dossierData, 'fichiers', `entreprise-${entrepriseId}`);
+export const dossierEntreprise = (entrepriseId: number) => path.resolve(dossierData, 'fichiers', `entreprise-${entrepriseId}`);
 
 /** Enregistre la pièce et renvoie son nom généré ; erreur lisible si type ou taille refusés. */
 export function enregistrerFichier(entrepriseId: number, prefixe: string, tampon: Buffer, o: { tailleMax?: number; docx?: boolean } = {}): { nom: string } | { erreur: string } {

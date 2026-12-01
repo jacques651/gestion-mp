@@ -4,6 +4,7 @@ import { db } from '@backend/db/index';
 import { marches, marchesSimilaires, materiels } from '@backend/db/schema';
 import type { DonneesMarcheSimilaire, DonneesMateriel, Justificatif, LigneMaterielPropose, MarcheSimilaire, Materiel, MaterielExige, Appartenance } from '@domain/entities';
 import { remplirTableauMateriel } from '@domain/rules/materiel.rules';
+import { classerDomaine, domaineConnu } from '@domain/rules/domaines.rules';
 import { supprimerFichier } from '@backend/services/fichiers.service';
 
 const json = <T>(t: string): T[] => { try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -11,9 +12,11 @@ const json = <T>(t: string): T[] => { try { const v = JSON.parse(t); return Arra
 // --- Partie 8 : marchés similaires ---
 
 const versSimilaire = (l: typeof marchesSimilaires.$inferSelect): MarcheSimilaire =>
-  ({ id: l.id, reference: l.reference, objet: l.objet, montant: Number(l.montant), annee: l.annee, client: l.client });
+  ({ id: l.id, reference: l.reference, objet: l.objet, montant: Number(l.montant), annee: l.annee, client: l.client, domaine: l.domaine ?? classerDomaine(l.objet) });
 const valeursSimilaire = (d: DonneesMarcheSimilaire) =>
-  ({ reference: d.reference.trim(), objet: d.objet.trim(), montant: String(d.montant), annee: d.annee, client: d.client.trim() });
+  ({ reference: d.reference.trim(), objet: d.objet.trim(), montant: String(d.montant), annee: d.annee, client: d.client.trim(),
+    // Domaine choisi, sinon classement automatique d'après l'objet
+    domaine: d.domaine && domaineConnu(d.domaine) ? d.domaine : classerDomaine(d.objet) });
 
 export async function listerSimilaires(entrepriseId: number): Promise<MarcheSimilaire[]> {
   return (await db.select().from(marchesSimilaires).where(eq(marchesSimilaires.entrepriseId, entrepriseId))

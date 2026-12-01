@@ -50,3 +50,28 @@ describe('Projet · type de procédure', () => {
     expect((await app.inject({ method: 'POST', url: '/api/marches', payload: { ...base, typeProcedure: 'XYZ' } })).statusCode).toBe(400);
   });
 });
+
+describe('Projet · statut', () => {
+  it('enregistre le statut du projet et refuse un statut inconnu', async () => {
+    const m = (await app.inject({ method: 'POST', url: '/api/marches', payload: base })).json();
+    expect(m.statutSoumission).toBe('BROUILLON');
+    expect((await app.inject({ method: 'PUT', url: `/api/marches/${m.id}/parametres`, payload: { statutSoumission: 'ATTRIBUE' } })).json().statutSoumission).toBe('ATTRIBUE');
+    expect((await app.inject({ method: 'PUT', url: `/api/marches/${m.id}/parametres`, payload: { statutSoumission: 'GAGNE' } })).statusCode).toBe(400);
+  });
+});
+
+describe('Références par domaine et fiche entreprise', () => {
+  it('classe automatiquement une référence, garde un domaine choisi, enregistre les nouveaux champs de la fiche', async () => {
+    const r2 = Fastify();
+    r2.addHook('preHandler', async (req) => { req.user = { userId: 1, entrepriseId: 1, role: 'ADMIN' }; });
+    await r2.register((await import('@backend/routes/references.routes')).referencesRoutes);
+    await r2.register((await import('@backend/routes/entreprise.routes')).entrepriseRoutes);
+    await r2.ready();
+    const base = { reference: 'DPX 2024-01', client: 'Commune', montant: 1000000, annee: 2024 };
+    expect((await r2.inject({ method: 'POST', url: '/api/marches-similaires', payload: { ...base, objet: 'Fourniture d’un groupe électrogène 60 KVA' } })).json().domaine).toBe('GROUPES_ELECTROGENES');
+    expect((await r2.inject({ method: 'POST', url: '/api/marches-similaires', payload: { ...base, objet: 'Travaux divers', domaine: 'BATIMENT' } })).json().domaine).toBe('BATIMENT');
+    const e = await r2.inject({ method: 'PUT', url: '/api/entreprise', payload: { formeJuridique: 'SARL', numeroCnss: '123456', domainesActivite: 'Énergie solaire, Bâtiment et génie civil' } });
+    expect(e.json()).toMatchObject({ formeJuridique: 'SARL', numeroCnss: '123456', domainesActivite: 'Énergie solaire, Bâtiment et génie civil' });
+    await r2.close();
+  });
+});

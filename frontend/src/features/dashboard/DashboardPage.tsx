@@ -3,6 +3,9 @@ import { AlertesDossiers } from '@frontend/features/dossier/AlertesDossiers';
 import { useEffect, useState } from 'react';
 import type { MarcheVue } from '@domain/entities';
 import { nettoyerTexte } from '@domain/utils/texte';
+import { DossiersAValider } from '@frontend/features/validation/ValidationProjet';
+import { RappelFiche } from '@frontend/features/parametres/FicheEntreprisePage';
+import { CreerProjetRapide, SuiviProjets } from '@frontend/features/dashboard/DashboardProjets';
 import { getMarches, telechargerDossierComplet } from '@frontend/features/marches/marches.api';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
 import { Link } from 'react-router-dom';
@@ -127,6 +130,15 @@ export function DashboardPage() {
       {/* Étape 1 · Dossiers incomplets à déposer bientôt */}
       <AlertesDossiers />
 
+      {/* Lot 4 · Dossiers qui attendent ma validation */}
+      <DossiersAValider />
+
+      {/* Fiche entreprise · rappel tant qu'elle est incomplète */}
+      <RappelFiche />
+
+      {/* Tableau de bord · créer un projet en choisissant directement la procédure */}
+      <CreerProjetRapide />
+
       <div className="flex flex-wrap justify-end gap-2">
         <Link to="/marches/importer"
           className="inline-flex items-center gap-2 rounded-lg border-2 border-tk-accent px-4 py-2 font-semibold text-tk-accent hover:bg-[color-mix(in_srgb,var(--tk-accent)_12%,transparent)]">
@@ -137,6 +149,9 @@ export function DashboardPage() {
           <PlusCircle className="h-4 w-4" /> Nouveau marché
         </Link>
       </div>
+
+      {/* Tableau de bord · statistiques par procédure et projets en cours (progression, échéance) */}
+      <SuiviProjets />
 
       <CarteLicence />
 

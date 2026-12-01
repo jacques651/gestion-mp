@@ -43,12 +43,13 @@ export async function apercuMercuriale(fichier: File): Promise<ApercuMercuriale>
 
 // Partie 13.4 · Consultation d'une mercuriale (épicentre + année)
 
-export interface VersionMercuriale { epicentre: string; anneeVersion: number; nombreArticles: number }
+/** Historique · une version par import ; enVigueur : la plus récente de l'épicentre (celle qui contrôle les prix). */
+export interface VersionMercuriale { id: number; epicentre: string; anneeVersion: number; nombreArticles: number; nomFichier: string; importeLe: string; enVigueur: boolean; aUnFichier?: boolean }
 export interface ConsultationMercuriale { articles: (ArticleMercuriale & { categorie: string })[]; categories: string[]; total: number }
 
 export const listerVersions = () => fetch('/api/mercuriale/versions').then((r) => lireJson<VersionMercuriale[]>(r));
 
-export function consulterMercuriale(epicentre: string, annee: number, q: string, categorie: string, signal?: AbortSignal): Promise<ConsultationMercuriale> {
-  const p = new URLSearchParams({ epicentre, annee: String(annee), q, categorie });
+export function consulterMercuriale(epicentre: string, annee: number, q: string, categorie: string, signal?: AbortSignal, versionId?: number): Promise<ConsultationMercuriale> {
+  const p = new URLSearchParams({ epicentre, annee: String(annee), q, categorie, ...(versionId ? { version: String(versionId) } : {}) });
   return fetch(`/api/mercuriale/consulter?${p}`, { signal }).then((r) => lireJson<ConsultationMercuriale>(r));
 }

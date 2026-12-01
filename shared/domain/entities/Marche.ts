@@ -21,6 +21,10 @@ export interface MarcheVue {
   coefOabHaut: number;
   /** Planning · Délai d'exécution (jours), null si inconnu. */
   delaiExecutionJours?: number | null;
+  /** Planning · Date de démarrage AAAA-MM-JJ (null : non fixée) ; la date de fin s'en déduit avec le délai. */
+  dateDemarrage?: string | null;
+  /** Dossier · version de mercuriale qui a servi de guide (null : celle en vigueur) */
+  mercurialeVersionId?: number | null;
   /** Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE), nom libre si « AUTRE », nature du marché */
   typeProcedure?: string | null;
   procedureAutre?: string | null;
@@ -43,6 +47,10 @@ export interface ParametresMarcheData {
   typeProcedure?: string | null;
   procedureAutre?: string | null;
   natureMarche?: string | null;
+  /** Planning · date de démarrage AAAA-MM-JJ (null efface) */
+  dateDemarrage?: string | null;
+  /** Statut du projet : BROUILLON, DEPOSE, ATTRIBUE, NON_RETENU, ABANDONNE */
+  statutSoumission?: string;
   /** Date limite de dépôt, saisissable après la création (null : non connue). */
   dateLimiteDepot?: string | null;
 }
@@ -67,6 +75,8 @@ export interface NouveauMarcheData {
   materielExige?: { designation: string; quantite: number }[];
   /** Planning · Délai d'exécution (jours) repris du DAO. */
   delaiExecutionJours?: number;
+  /** Lettre de soumission · modèle repris du DAO à l'import */
+  modeleLettre?: string | null;
   /** Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE), nom libre si « AUTRE », nature du marché */
   typeProcedure?: string | null;
   procedureAutre?: string | null;

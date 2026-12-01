@@ -33,7 +33,8 @@ export const SECTIONS: SectionMenu[] = [
   {
     titre: 'Phase 3 : Montage',
     liens: [
-      { vers: '/marches/nouveau', libelle: 'Nouveau marché', Icone: PlusCircle },
+      // Projet · « Créer un nouveau projet » (type de procédure, puis les deux offres)
+      { vers: '/projets/nouveau', libelle: 'Nouveau projet', Icone: PlusCircle },
       { vers: '/marches', libelle: 'Soumissions', Icone: FileText },
       { vers: '/simulateur-debourse', libelle: 'Simulateur déboursé', Icone: Calculator },
       { vers: '/lettres', libelle: 'Lettres', Icone: Mail },

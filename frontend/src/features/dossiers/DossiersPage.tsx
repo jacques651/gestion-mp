@@ -5,6 +5,7 @@ import { Archive, FileImage, FolderDown, Loader2, PenLine } from 'lucide-react';
 import type { MarcheVue } from '@domain/entities';
 import { court, uneLigne } from '@domain/utils/texte';
 import { ArchivesEntreprise } from '@frontend/features/dossiers/ArchivesMarche';
+import { LienFichiersImportes } from '@frontend/features/dossiers/FichiersImportesPage';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Explication } from '@frontend/components/Aide';
 import { getMarches, telechargerDossierComplet } from '@frontend/features/marches/marches.api';
@@ -26,6 +27,8 @@ export function DossiersPage({ marchesInitiaux }: { marchesInitiaux?: MarcheVue[
   return (
     <div className="max-w-5xl space-y-6">
       <PageBanner titre="Dossiers" description="Dossier complet de chaque marché, prêt à imprimer" icone={<Archive className="h-5 w-5" />} />
+      {/* Historique · toutes les mercuriales et tous les DAO importés restent téléchargeables */}
+      <LienFichiersImportes />
       <Explication>
         Le dossier complet réunit, par enveloppe, la page de garde, la lettre de soumission, la checklist, les CV des
         experts, les références, le BPU et le DQE. Vérifiez la lettre et la page de garde avant de le télécharger.

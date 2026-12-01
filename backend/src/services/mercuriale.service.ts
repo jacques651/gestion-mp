@@ -1,14 +1,15 @@
 // Partie 13.4 · Import de la mercuriale en base (insertion ou mise à jour)
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import type { ArticleMercuriale } from '@domain/entities';
 import { categorieArticle, verifierCorrespondanceMercuriale } from '@domain/rules/mercuriale-version.rules';
 import { db } from '@backend/db/index';
-import { mercurialePrix } from '@backend/db/schema';
+import { mercurialePrix, mercurialeVersions } from '@backend/db/schema';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { analyserTableau, lireCsv, lireXlsx, type Correspondance, type LigneMercurialeImport } from '@backend/services/mercuriale-import.parser';
+import { conserverFichierMercuriale } from '@backend/services/historique-fichiers.service';
 import { ErreurDao, tableauxBrutsPdf } from '@backend/services/dao-import.service';
 
 /** Partie 13.4 · Fichier refusé avant tout enregistrement (ne correspond pas à la mercuriale choisie). */
@@ -57,6 +58,8 @@ export interface ResumeImport {
   inseres: number;
   misAJour: number;
   erreurs: string[];
+  /** Historique · version créée par cet import */
+  versionId?: number;
 }
 
 export async function importerMercuriale(
@@ -83,7 +86,10 @@ export async function importerMercuriale(
   let inseres = 0;
   let misAJour = 0;
 
-  // 3. Upsert dans une transaction (tout ou rien en cas d'erreur base)
+  // Historique · chaque import crée une nouvelle version : les mercuriales précédentes sont conservées
+  const [version] = await db.insert(mercurialeVersions).values({ epicentre, annee: anneeVersion, nomFichier: nomFichier.slice(0, 255) }).returning({ id: mercurialeVersions.id });
+
+  // 3. Enregistrement dans une transaction (tout ou rien en cas d'erreur base)
   await db.transaction(async (tx) => {
     for (const l of lignes) {
       try {
@@ -98,9 +104,11 @@ export async function importerMercuriale(
             prixMinimum: String(l.prixMinimum),
             prixMoyen: String(l.prixMoyen),
             prixMaximum: String(l.prixMaximum),
+            versionId: version.id,
           })
+          // Même code répété dans le fichier : la dernière ligne l'emporte
           .onConflictDoUpdate({
-            target: [mercurialePrix.codeArticle, mercurialePrix.epicentre, mercurialePrix.anneeVersion],
+            target: [mercurialePrix.codeArticle, mercurialePrix.versionId],
             set: {
               designation: sql`excluded.designation`,
               unite: sql`excluded.unite`,
@@ -122,23 +130,59 @@ export async function importerMercuriale(
     inseres = 0;
     misAJour = 0;
   });
+  // Version vide (échec) supprimée ; sinon son nombre d'articles est enregistré
+  if (inseres + misAJour === 0) await db.delete(mercurialeVersions).where(eq(mercurialeVersions.id, version.id));
+  // Historique des fichiers : le fichier d'origine de la version est conservé (téléchargeable)
+  else await db.update(mercurialeVersions).set({ nombreArticles: inseres, fichier: conserverFichierMercuriale(version.id, nomFichier, tampon) }).where(eq(mercurialeVersions.id, version.id));
 
-  return { total, inseres, misAJour, erreurs };
+  return { total, inseres, misAJour, erreurs, versionId: inseres + misAJour ? version.id : undefined };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Partie 13.4 · Consultation : une seule mercuriale à la fois (épicentre + année), recherche et catégorie
 // ---------------------------------------------------------------------------------------------
 
-export interface VersionMercuriale { epicentre: string; anneeVersion: number; nombreArticles: number }
+/** Historique · une version par import ; enVigueur : la plus récente de l'épicentre (année, puis date d'import). */
+export interface VersionMercuriale {
+  id: number; epicentre: string; anneeVersion: number; nombreArticles: number; nomFichier: string; importeLe: string; enVigueur: boolean;
+  /** Fichier d'origine conservé (téléchargeable) */
+  aUnFichier?: boolean;
+}
 
-/** Mercuriales présentes en base : couples épicentre / année, avec leur nombre d'articles. */
+/** Toutes les versions, de la plus récente à la plus ancienne pour chaque épicentre. */
 export async function listerVersions(): Promise<VersionMercuriale[]> {
-  const r = await db.select({ epicentre: mercurialePrix.epicentre, anneeVersion: mercurialePrix.anneeVersion, nombreArticles: count() })
-    .from(mercurialePrix)
-    .groupBy(mercurialePrix.epicentre, mercurialePrix.anneeVersion)
-    .orderBy(asc(mercurialePrix.epicentre), desc(mercurialePrix.anneeVersion));
-  return r.map((v) => ({ ...v, nombreArticles: Number(v.nombreArticles) }));
+  const r = await db.select().from(mercurialeVersions)
+    .orderBy(asc(mercurialeVersions.epicentre), desc(mercurialeVersions.annee), desc(mercurialeVersions.importeLe), desc(mercurialeVersions.id));
+  // Articles saisis hors import (sans version) : présentés comme une version par épicentre et année
+  const libres = await db.select({ epicentre: mercurialePrix.epicentre, annee: mercurialePrix.anneeVersion, n: count() }).from(mercurialePrix)
+    .where(isNull(mercurialePrix.versionId)).groupBy(mercurialePrix.epicentre, mercurialePrix.anneeVersion);
+  const toutes = [
+    ...r.map((v) => ({ id: v.id, epicentre: v.epicentre, anneeVersion: v.annee, nombreArticles: v.nombreArticles, nomFichier: v.nomFichier, importeLe: v.importeLe.toISOString(), aUnFichier: !!v.fichier })),
+    ...libres.map((l) => ({ id: 0, epicentre: l.epicentre, anneeVersion: l.annee, nombreArticles: Number(l.n), nomFichier: 'Saisie directe', importeLe: '' })),
+  ].sort((x, y) => x.epicentre.localeCompare(y.epicentre) || y.anneeVersion - x.anneeVersion || y.importeLe.localeCompare(x.importeLe) || y.id - x.id);
+  const vues = new Set<string>();
+  return toutes.map((v) => {
+    const enVigueur = !vues.has(v.epicentre);
+    vues.add(v.epicentre);
+    return { ...v, enVigueur };
+  });
+}
+
+/**
+ * Articles en vigueur d'un épicentre : ceux de sa version la plus récente, plus les articles saisis hors import
+ * (sans version, par exemple l'article d'exemple ou une saisie directe).
+ */
+export async function conditionEnVigueur(epicentre: string) {
+  const v = await versionEnVigueur(epicentre);
+  const libres = and(isNull(mercurialePrix.versionId), eq(mercurialePrix.epicentre, epicentre.toUpperCase()));
+  return v === null ? libres : or(eq(mercurialePrix.versionId, v), libres);
+}
+
+/** Version en vigueur d'un épicentre (null si aucune mercuriale). */
+export async function versionEnVigueur(epicentre: string): Promise<number | null> {
+  const [v] = await db.select({ id: mercurialeVersions.id }).from(mercurialeVersions).where(eq(mercurialeVersions.epicentre, epicentre.toUpperCase()))
+    .orderBy(desc(mercurialeVersions.annee), desc(mercurialeVersions.importeLe), desc(mercurialeVersions.id)).limit(1);
+  return v?.id ?? null;
 }
 
 export interface ConsultationMercuriale {
@@ -148,10 +192,14 @@ export interface ConsultationMercuriale {
 }
 
 /** Articles de LA mercuriale choisie uniquement, filtrés par texte (code ou désignation) et catégorie. */
-export async function consulterMercuriale(epicentre: string, anneeVersion: number, recherche = '', categorie = ''): Promise<ConsultationMercuriale> {
-  const lignes = await db.select().from(mercurialePrix)
-    .where(and(eq(mercurialePrix.epicentre, epicentre.toUpperCase()), eq(mercurialePrix.anneeVersion, anneeVersion)))
-    .orderBy(asc(mercurialePrix.codeArticle));
+export async function consulterMercuriale(epicentre: string, anneeVersion: number, recherche = '', categorie = '', versionId?: number): Promise<ConsultationMercuriale> {
+  // Historique · version demandée, sinon la plus récente de cet épicentre et de cette année
+  const [v] = versionId ? [{ id: versionId }] : await db.select({ id: mercurialeVersions.id }).from(mercurialeVersions)
+    .where(and(eq(mercurialeVersions.epicentre, epicentre.toUpperCase()), eq(mercurialeVersions.annee, anneeVersion)))
+    .orderBy(desc(mercurialeVersions.importeLe), desc(mercurialeVersions.id)).limit(1);
+  const lignes = v ? await db.select().from(mercurialePrix)
+    .where(and(eq(mercurialePrix.epicentre, epicentre.toUpperCase()), eq(mercurialePrix.versionId, v.id)))
+    .orderBy(asc(mercurialePrix.codeArticle)) : [];
   const tous = lignes.map((l) => ({
     id: l.id, codeArticle: l.codeArticle, designation: l.designation, unite: l.unite, epicentre: l.epicentre,
     anneeVersion: l.anneeVersion, prixMinimum: Number(l.prixMinimum), prixMoyen: Number(l.prixMoyen), prixMaximum: Number(l.prixMaximum),

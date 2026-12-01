@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Database, Loader2, Search } from 'lucide-react';
 import { EPICENTRES } from '@domain/entities';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
+import { LienFichiersImportes } from '@frontend/features/dossiers/FichiersImportesPage';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Aide, Explication } from '@frontend/components/Aide';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
@@ -17,6 +18,8 @@ export function MercurialePage() {
   const [versions, setVersions] = useState<VersionMercuriale[]>([]);
   const [epicentre, setEpicentre] = useState<string>(EPICENTRES[0]);
   const [annee, setAnnee] = useState<number>(ANNEE_COURANTE);
+  // Historique · version consultée (par défaut celle en vigueur)
+  const [versionId, setVersionId] = useState<number | null>(null);
   const [recherche, setRecherche] = useState('');
   const [categorie, setCategorie] = useState('');
   const [donnees, setDonnees] = useState<ConsultationMercuriale | null>(null);
@@ -33,13 +36,13 @@ export function MercurialePage() {
   }, []);
   useEffect(() => {
     void chargerVersions().then((v) => {
-      const recente = v.find((x) => x.epicentre === EPICENTRES[0]) ?? v[0];
-      if (recente) { setEpicentre(recente.epicentre); setAnnee(recente.anneeVersion); }
+      const recente = v.find((x) => x.epicentre === EPICENTRES[0] && x.enVigueur) ?? v.find((x) => x.enVigueur) ?? v[0];
+      if (recente) { setEpicentre(recente.epicentre); setAnnee(recente.anneeVersion); setVersionId(recente.id || null); }
     });
   }, [chargerVersions]);
 
-  const anneesDispo = versions.filter((v) => v.epicentre === epicentre).map((v) => v.anneeVersion);
-  const version = versions.find((v) => v.epicentre === epicentre && v.anneeVersion === annee);
+  const versionsEpicentre = versions.filter((v) => v.epicentre === epicentre);
+  const version = versionsEpicentre.find((v) => (versionId ? v.id === versionId : v.anneeVersion === annee)) ?? versionsEpicentre.find((v) => v.anneeVersion === annee);
 
   // Filtrage strict côté serveur : seulement les articles de l'épicentre ET de l'année choisis (300 ms après la frappe)
   useEffect(() => {
@@ -47,7 +50,7 @@ export function MercurialePage() {
     const ctrl = new AbortController();
     const minuteur = setTimeout(() => {
       setChargement(true);
-      consulterMercuriale(epicentre, annee, recherche, categorie, ctrl.signal)
+      consulterMercuriale(epicentre, annee, recherche, categorie, ctrl.signal, version.id || undefined)
         .then((d) => { setDonnees(d); setErreur(null); })
         .catch((e) => { if ((e as Error).name !== 'AbortError') setErreur(e); })
         .finally(() => { if (!ctrl.signal.aborted) setChargement(false); });
@@ -59,14 +62,16 @@ export function MercurialePage() {
   function choisirEpicentre(e: string) {
     setEpicentre(e);
     setCategorie('');
-    const a = versions.filter((v) => v.epicentre === e).map((v) => v.anneeVersion);
-    if (a.length && !a.includes(annee)) setAnnee(a[0]);
+    const v = versions.find((x) => x.epicentre === e && x.enVigueur) ?? versions.find((x) => x.epicentre === e);
+    if (v) { setAnnee(v.anneeVersion); setVersionId(v.id || null); }
   }
 
   return (
     <div className="max-w-6xl space-y-6">
       <PageBanner titre="Mercuriale des prix" description="Prix de référence officiels par épicentre et par année"
         icone={<Database className="h-5 w-5" />} />
+      {/* Historique · toutes les mercuriales et tous les DAO importés restent téléchargeables */}
+      <LienFichiersImportes />
 
       <Explication>
         Choisissez l’épicentre (ville du lieu d’exécution) et l’année : seuls les articles de cette mercuriale sont affichés
@@ -85,10 +90,16 @@ export function MercurialePage() {
             })}
           </select>
         </label>
-        <label className="text-sm text-tk-muted">Année<Aide texte="Année de publication de la mercuriale. Utilisez celle en vigueur à la date de dépôt." />
-          <select className={`${champ} mt-1`} value={annee} onChange={(e) => { setAnnee(Number(e.target.value)); setCategorie(''); }} disabled={!anneesDispo.length}>
-            {anneesDispo.length ? anneesDispo.map((a) => <option key={a} value={a}>{a}</option>) : <option value={annee}>Aucune</option>}
+        <label className="text-sm text-tk-muted">Année<Aide texte="Chaque import est conservé. La mercuriale en vigueur (la plus récente) contrôle vos prix ; les autres restent consultables." />
+          <select className={`${champ} mt-1`} value={version ? `${version.id}|${version.anneeVersion}` : ''} disabled={!versionsEpicentre.length}
+            onChange={(e) => { const [i, a] = e.target.value.split('|').map(Number); setVersionId(i || null); setAnnee(a); setCategorie(''); }}>
+            {versionsEpicentre.length ? versionsEpicentre.map((v) => (
+              <option key={`${v.id}|${v.anneeVersion}`} value={`${v.id}|${v.anneeVersion}`}>
+                {v.anneeVersion}{v.importeLe ? ` · importée le ${new Date(v.importeLe).toLocaleDateString('fr-FR')}` : ''}{v.enVigueur ? ' (en vigueur)' : ''}
+              </option>
+            )) : <option value="">Aucune</option>}
           </select>
+          {version && !version.enVigueur && <span className="mt-1 block text-xs text-orange-600 dark:text-orange-300">Ancienne version : consultation seulement.</span>}
         </label>
         <label className="text-sm text-tk-muted">Rechercher
           <span className="relative mt-1 block">

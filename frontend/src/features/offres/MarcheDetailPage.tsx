@@ -3,8 +3,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { GroupementVue } from '@domain/entities';
 import { getGroupement, supprimerGroupement, telechargerAccord } from '@frontend/features/groupements/groupements.api';
-import { Briefcase, Loader2, Plus, Trash2, ArrowLeft, FileDown, FolderDown, Users, Calculator, PenLine } from 'lucide-react';
+import { Briefcase, Loader2, Plus, Trash2, ArrowLeft, FileDown, FolderDown, Users, Calculator, PenLine, FlaskConical, ArrowRight } from 'lucide-react';
 import type { ArticleMercuriale } from '@domain/entities';
+import { lireJson } from '@frontend/lib/http';
 import type { StatutAlerte } from '@domain/rules/mercuriale.rules';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { TableauMaterielMarche } from '@frontend/features/references/TableauMaterielMarche';
@@ -12,6 +13,11 @@ import { ArchivesMarche } from '@frontend/features/dossiers/ArchivesMarche';
 import { DossierFinal } from '@frontend/features/dossier/DossierFinal';
 import { FormulairesEntreprise } from '@frontend/features/dossier/FormulairesEntreprise';
 import { majParametresMarche } from '@frontend/features/marches/marches.api';
+import { natureEffective, pieceExigee, type TypeProcedure } from '@domain/rules/procedure.rules';
+import { FichesTechniques, PersonnelExige } from '@frontend/features/dossier/ControlesTechnique';
+import { ValidationProjet } from '@frontend/features/validation/ValidationProjet';
+import { DocumentsReference } from '@frontend/features/dossiers/DocumentsReference';
+import { EtapesProjet } from '@frontend/features/offres/EtapesProjet';
 import { ProjetMarche } from '@frontend/features/offres/ChampsProjet';
 import { ChecklistDossier } from '@frontend/features/dossier/ChecklistDossier';
 import { getChecklist } from '@frontend/features/dossier/checklist.api';
@@ -23,7 +29,7 @@ import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement'
 import { champsLettreManquants, getEntreprise } from '@frontend/features/parametres/entreprise.api';
 import { uneLigne } from '@domain/utils/texte';
 import {
-  ajouterLigne, getArticlesMercuriale, modifierLigne, telechargerOffrePdf, getMarche, supprimerLigne, telechargerDossierComplet, telechargerLettreSoumission, verifierLigne, type DetailMarche,
+  ajouterLigne, modifierLigne, telechargerOffrePdf, getMarche, supprimerLigne, telechargerDossierComplet, telechargerLettreSoumission, verifierLigne, type DetailMarche,
 } from '@frontend/features/marches/marches.api';
 
 const champ = 'w-full rounded-lg border bg-tk-panel px-3 py-2 text-tk-text outline-none transition-colors';
@@ -54,6 +60,8 @@ export function MarcheDetailPage() {
   // Partie 6.3 · prix reporté depuis le simulateur de déboursé sec (?prix=)
   const [params, setParams] = useSearchParams();
   const [detail, setDetail] = useState<DetailMarche | null>(null);
+  // Lot 6 · Compteur de changements des fiches et postes : recharge la checklist et les étapes
+  const [controles, setControles] = useState(0);
   const [articles, setArticles] = useState<ArticleMercuriale[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [erreurChargement, setErreurChargement] = useState<unknown>(null);
@@ -100,11 +108,11 @@ export function MarcheDetailPage() {
     recharger().catch(setErreurChargement);
   }, [recharger]);
 
-  // Articles de l'épicentre du marché
+  // Articles de la mercuriale qui guide ce dossier (sa version, sinon celle en vigueur de l'épicentre)
   useEffect(() => {
     if (!detail) return;
-    getArticlesMercuriale(detail.marche.epicentreExecution).then(setArticles).catch((e) => setErreur(e.message));
-  }, [detail?.marche.epicentreExecution]); // eslint-disable-line react-hooks/exhaustive-deps
+    fetch(`/api/marches/${detail.marche.id}/articles-mercuriale`).then((r) => lireJson<ArticleMercuriale[]>(r)).then(setArticles).catch((e) => setErreur((e as Error).message));
+  }, [detail?.marche.id, detail?.marche.mercurialeVersionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Contrôle en temps réel : 400 ms après la dernière frappe, requête précédente annulée
   useEffect(() => {
@@ -205,12 +213,17 @@ export function MarcheDetailPage() {
 
       {/* En-tête du marché */}
       <PageBanner titre={uneLigne(m.objetMarche)} description={`${uneLigne(m.numeroDao)} · ${uneLigne(m.autoriteContractante)}`} icone={<Briefcase className="h-5 w-5" />} />
-      {/* Étape 1 · Complétude du dossier : statut de chaque pièce, mis à jour avec les données du marché */}
-      <ChecklistDossier marcheId={id} version={detail} />
-      {/* Projet · type de procédure et nature du marché : fixent les pièces exigées */}
-      <ProjetMarche marche={m} enregistrer={async (d) => { const nm = await majParametresMarche(m.id, d); setDetail((x) => (x ? { ...x, marche: nm } : x)); }} />
-      <BandeauPrix marche={m} totauxLignesHT={detail.lignes.map((l) => l.totalHT)} regimeImposition={regime} financementExterieur={financementExterieur}
-        onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
+      {/* Projet · étapes guidées : projet, références du DAO, offre technique, offre financière, dépôt */}
+      <EtapesProjet marche={m} lignes={detail.lignes} version={detail} cle={controles}
+        onStatut={(s) => void majParametresMarche(m.id, { statutSoumission: s }).then((nm) => setDetail((x) => (x ? { ...x, marche: nm } : x))).catch((e) => setErreur((e as Error).message))} />
+      {/* Dossier · documents de référence : son DAO et la mercuriale qui a guidé ses prix */}
+      <DocumentsReference marcheId={id} onChange={() => { setControles((x) => x + 1); void getMarche(id).then(setDetail).catch(() => undefined); }} />
+      {/* Étape « Projet » · type de procédure et nature du marché : fixent les pièces exigées */}
+      <div id="etape-projet" className="scroll-mt-4">
+        <ProjetMarche marche={m} enregistrer={async (d) => { const nm = await majParametresMarche(m.id, d); setDetail((x) => (x ? { ...x, marche: nm } : x)); }} />
+      </div>
+      {/* Étape « Références du DAO » */}
+      <div id="etape-references" className="scroll-mt-4">
       <div className="grid gap-3 sm:grid-cols-4">
         {[
           ['Date limite de dépôt', m.dateLimiteDepot ? dateHeure(m.dateLimiteDepot) : 'Non renseignée'],
@@ -223,6 +236,29 @@ export function MarcheDetailPage() {
             <p className="mt-1 font-semibold">{valeur}</p>
           </div>
         ))}
+      </div>
+      </div>
+      {/* Étape « Offre technique » · complétude du dossier : statut de chaque pièce, mis à jour avec les données du marché */}
+      <div id="etape-technique" className="scroll-mt-4">
+        <ChecklistDossier marcheId={id} version={detail} cle={controles} />
+      </div>
+      {/* Lot 6 · Contrôles de l'offre technique : fiches techniques par fourniture (si exigées) et personnel exigé */}
+      <div className="grid w-full grid-cols-1 gap-6 xl:grid-cols-2">
+        {pieceExigee('FICHES_TECHNIQUES', { procedure: (m.typeProcedure as TypeProcedure | null) ?? null, nature: natureEffective(m.natureMarche, m.objetMarche), groupement: false })
+          ? <FichesTechniques marcheId={id} onMaj={() => setControles((x) => x + 1)} onErreur={setErreur} /> : null}
+        <PersonnelExige marcheId={id} onMaj={() => setControles((x) => x + 1)} onErreur={setErreur} />
+      </div>
+      {/* Étape « Offre financière » · paramètres de prix, puis lignes du devis */}
+      <div id="etape-financiere" className="scroll-mt-4 space-y-3">
+        {/* Lot 7 · Laboratoire de prix : du prix d'achat au prix de vente, reporté dans le devis */}
+        <Link to={`/marches/${id}/prix`} className="flex w-full items-center gap-3 rounded-xl border-2 border-tk-accent bg-[color-mix(in_srgb,var(--tk-accent)_8%,transparent)] p-4 hover:bg-[color-mix(in_srgb,var(--tk-accent)_14%,transparent)]">
+          <FlaskConical className="h-6 w-6 shrink-0 text-tk-accent" />
+          <span className="flex-1"><span className="block font-semibold">Laboratoire de prix</span>
+            <span className="block text-sm text-tk-muted">Prix d’achat, transport, douane et taxes, prix de revient, marge : le prix retenu part automatiquement dans le BPU et le devis.</span></span>
+          <ArrowRight className="h-5 w-5 text-tk-accent" />
+        </Link>
+        <BandeauPrix marche={m} totauxLignesHT={detail.lignes.map((l) => l.totalHT)} regimeImposition={regime} financementExterieur={financementExterieur}
+          onMaj={(nm) => setDetail((d) => (d ? { ...d, marche: nm } : d))} />
       </div>
 
       {/* Partie 8 · Groupement d'entreprises */}
@@ -415,6 +451,8 @@ export function MarcheDetailPage() {
       {/* Archives · Enregistrer le dossier monté avec tous ses éléments (DAO, offres, mercuriale, pièces, données) */}
       <ArchivesMarche marcheId={id} daoNomOrigine={m.daoNomOrigine} lieu={lieu} onErreur={setErreur} />
       {/* Étape 4 · Dossier final assemblé (ORIGINAL et COPIE) */}
+      {/* Lot 4 · Validation du dossier (2 ou 3 niveaux) avant le dossier final */}
+      <div id="validation" className="scroll-mt-4"><ValidationProjet marcheId={id} /></div>
       <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} sansOffreFinanciere={m.typeProcedure === 'AMI'} />
       {/* Étape 3 · Formulaires de l'entreprise sur papier en-tête */}
       <FormulairesEntreprise marcheId={id} onErreur={setErreur} />

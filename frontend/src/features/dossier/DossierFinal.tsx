@@ -9,12 +9,14 @@ type Exemplaire = 'ORIGINAL' | 'COPIE';
 export function DossierFinal({ marcheId, lieu, onErreur, sansOffreFinanciere = false }: { marcheId: number; lieu?: string; onErreur: (m: string) => void; sansOffreFinanciere?: boolean }) {
   const [enCours, setEnCours] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  // Mode « emplacements » : pages « INSÉRER ICI » à la place des documents externes (insertion manuelle des originaux)
+  const [emplacements, setEmplacements] = useState(false);
 
   async function telecharger(offre: Offre, exemplaire: Exemplaire) {
     setEnCours(`${offre}-${exemplaire}`);
     setInfo(null);
     try {
-      const p = new URLSearchParams({ offre, exemplaire, ...(lieu ? { lieu } : {}) });
+      const p = new URLSearchParams({ offre, exemplaire, ...(lieu ? { lieu } : {}), ...(emplacements ? { emplacements: '1' } : {}) });
       const rep = await fetch(`/api/marches/${marcheId}/dossier-final.pdf?${p}`);
       if (!rep.ok) await lireJson<never>(rep);
       const manques = Number(rep.headers.get('X-Pieces-Manquantes') ?? 0);
@@ -39,6 +41,12 @@ export function DossierFinal({ marcheId, lieu, onErreur, sansOffreFinanciere = f
     <section aria-label="Dossier final" className="space-y-3 rounded-xl border border-tk-border bg-tk-card p-5">
       <h2 className="font-semibold">Dossier final (PDF à imprimer)</h2>
       <p className="text-xs text-tk-muted">Page de garde, sommaire, intercalaires, formulaires, CV, pièces jointes et offre financière, dans l’ordre du dossier papier. Une pièce manquante est remplacée par une page « PIÈCE À JOINDRE ».</p>
+      <div role="radiogroup" aria-label="Documents externes" className="flex flex-wrap gap-2 text-sm">
+        {([[false, 'Avec les pièces jointes'], [true, 'Avec les emplacements à insérer']] as const).map(([v, t]) => (
+          <button key={t} type="button" role="radio" aria-checked={emplacements === v} onClick={() => setEmplacements(v)}
+            className={`rounded-lg border-2 px-3 py-1 ${emplacements === v ? 'border-tk-accent bg-tk-accent/10 text-tk-accent' : 'border-tk-border'}`}>{t}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2">{/* Projet · une AMI n'a pas d'offre financière */}{(sansOffreFinanciere ? (['TECHNIQUE'] as const) : (['TECHNIQUE', 'FINANCIERE'] as const)).flatMap((o) => (['ORIGINAL', 'COPIE'] as const).map((e) => bouton(o, e)))}</div>
       {info && <p role="status" className="text-sm text-orange-700 dark:text-orange-300">{info}</p>}
     </section>

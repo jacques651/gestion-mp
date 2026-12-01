@@ -24,7 +24,7 @@ describe('Menu par phases', () => {
     const libelles = SECTIONS.map((s) => s.liens.map((l) => l.libelle));
     expect(libelles[0]).toEqual(['Données requises', 'Mon entreprise', 'Dossier Administratif (SECOP)', 'Experts (CV)']);
     expect(libelles[1]).toEqual(['Importer un DAO', 'Mercuriale', 'Comparateur de prix', 'Contrôle Mercuriale']);
-    expect(libelles[2]).toEqual(['Nouveau marché', 'Soumissions', 'Simulateur déboursé', 'Lettres']);
+    expect(libelles[2]).toEqual(['Nouveau projet', 'Soumissions', 'Simulateur déboursé', 'Lettres']);
     expect(libelles[3]).toEqual(['Page de garde', 'Dossiers', 'Tableau de bord']);
   });
 

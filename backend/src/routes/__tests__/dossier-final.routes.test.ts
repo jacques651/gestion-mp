@@ -49,7 +49,7 @@ describe('Dossier final assemblé', () => {
     expect(await pages(r.rawPayload)).toBeGreaterThan(20);
     const { assemblerDossier } = await import('@backend/services/assemblage.service');
     const t = await assemblerDossier(marcheId, a, 'TECHNIQUE', 'COPIE', { utilisateurId: 1 });
-    expect(t.ok && t.manques).toEqual(expect.arrayContaining(['Attestation de situation fiscale (ASF)', 'Reçu d’achat du DAO']));
+    expect(t.ok && t.manques).toEqual(expect.arrayContaining(['Attestation de situation fiscale (ASF)', 'Reçu d’achat du dossier (quittance du Trésor)']));
     expect(t.ok && t.manques).not.toContain('Plans');
     expect(t.ok && t.manques).not.toContain('Garantie de soumission (caution ou déclaration signée)');
   });
@@ -58,6 +58,26 @@ describe('Dossier final assemblé', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['x-pieces-manquantes']).toBe('0');
     expect(await pages(r.rawPayload)).toBeGreaterThanOrEqual(8);
+  });
+  it('DPX : ordre officiel des deux offres', async () => {
+    const { assemblerDossier } = await import('@backend/services/assemblage.service');
+    const t = await assemblerDossier(marcheId, a, 'TECHNIQUE', 'ORIGINAL', { utilisateurId: 1 });
+    const s = t.ok ? t.sections : [];
+    const ordre = ['REÇU D’ACHAT', 'GARANTIE DE SOUMISSION', 'CERTIFICAT DE VISITE', 'LETTRE D’ENGAGEMENT', 'RENSEIGNEMENTS SUR LA SOCIÉTÉ', 'QUALIFICATION', 'DÉCLARATION DE GARANTIE',
+      'MARCHÉS RÉSILIÉS', 'LITIGES', 'PLAN DE CHARGE', 'PROVENANCE', 'PIÈCES ADMINISTRATIVES', 'PIÈCES TECHNIQUES', 'PLANNING', 'PERSONNEL AFFECTÉ', 'MATÉRIEL AFFECTÉ', 'MÉTHODOLOGIE']
+      .map((x) => s.findIndex((y) => y.includes(x)));
+    expect(ordre.every((i) => i >= 0)).toBe(true);
+    expect([...ordre].sort((x, y) => x - y)).toEqual(ordre);
+    expect(s.find((x) => x.startsWith('PLANNING'))).toContain('(lot 1)');
+    const f = await assemblerDossier(marcheId, a, 'FINANCIERE', 'ORIGINAL', { utilisateurId: 1 });
+    expect((f.ok ? f.sections : []).slice(0, 3).map((x) => x.split(' (')[0])).toEqual(['LETTRE DE SOUMISSION', 'DEVIS QUANTITATIF ET ESTIMATIF', 'BORDEREAU DES PRIX UNITAIRES']);
+  });
+  it('mode emplacements : pages « INSÉRER ICI », aucune pièce comptée manquante pour les documents externes', async () => {
+    const r = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/dossier-final.pdf?offre=TECHNIQUE&exemplaire=ORIGINAL&emplacements=1` });
+    expect(r.statusCode).toBe(200);
+    const { assemblerDossier } = await import('@backend/services/assemblage.service');
+    const t = await assemblerDossier(marcheId, a, 'TECHNIQUE', 'ORIGINAL', { utilisateurId: 1 }, { emplacements: true });
+    expect(t.ok && t.manques.filter((m) => /Reçu|ASF|Garantie de soumission|visite/i.test(m))).toEqual([]);
   });
   it('paramètres invalides, marché d’une autre entreprise', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/dossier-final.pdf?offre=AUTRE` })).statusCode).toBe(400);

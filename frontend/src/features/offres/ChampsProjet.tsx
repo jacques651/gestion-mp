@@ -60,3 +60,27 @@ export function ProjetMarche({ marche, enregistrer }: {
   const quitter = () => { if (v.typeProcedure === 'AUTRE' && v.procedureAutre.trim() !== (marche.procedureAutre ?? '')) void enregistrer(versApiProjet(v)).catch(() => undefined); };
   return <div onBlur={quitter}><ChampsProjet valeurs={v} onChange={changer} className="bg-tk-card" /></div>;
 }
+
+/** Choix venu de « Créer un nouveau projet » (?procedure=DPX&nature=TRAVAUX&autre=…). */
+export function lireProjetAdresse(q: URLSearchParams): ValeursProjet {
+  const procedure = q.get('procedure') ?? '';
+  const nature = q.get('nature') ?? '';
+  return {
+    typeProcedure: (TYPES_PROCEDURE as readonly string[]).includes(procedure) ? procedure : '',
+    procedureAutre: procedure === 'AUTRE' ? (q.get('autre') ?? '').slice(0, 100) : '',
+    natureMarche: (NATURES_MARCHE as string[]).includes(nature) ? nature : '',
+  };
+}
+
+/** Dossier · DAO obligatoire à la saisie manuelle : chaque dossier repose sur son DAO (PDF ou Word). */
+export function ChampDao({ fichier, onChange, className = '' }: { fichier: File | null; onChange: (f: File | null) => void; className?: string }) {
+  return (
+    <div className={`text-sm text-tk-muted ${className}`}>
+      <span id="champ-dao">DAO du dossier (PDF ou Word, obligatoire)</span>
+      <input aria-labelledby="champ-dao" type="file" accept=".pdf,.docx" required
+        className="mt-1 w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text file:mr-3 file:rounded-md file:border-0 file:bg-tk-accent file:px-3 file:py-1 file:text-white"
+        onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
+      {fichier && <span className="mt-1 block text-xs">{fichier.name}</span>}
+    </div>
+  );
+}

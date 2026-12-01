@@ -153,8 +153,26 @@ const SCHEMA_SQL = `
       prix_moyen NUMERIC(15,2) NOT NULL,
       prix_maximum NUMERIC(15,2) NOT NULL
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS mercuriale_article_epicentre_annee_uq
-      ON mercuriale_prix (code_article, epicentre, annee_version);
+    -- Historique des mercuriales : chaque import crée une version (rien n'est écrasé) ;
+    -- la version en vigueur d'un épicentre est la plus récente (année, puis date d'import)
+    CREATE TABLE IF NOT EXISTS mercuriale_versions (
+      id SERIAL PRIMARY KEY,
+      epicentre VARCHAR(50) NOT NULL,
+      annee INTEGER NOT NULL,
+      nom_fichier VARCHAR(255) NOT NULL,
+      importe_le TIMESTAMP NOT NULL DEFAULT NOW(),
+      nombre_articles INTEGER NOT NULL DEFAULT 0
+    );
+    ALTER TABLE mercuriale_prix ADD COLUMN IF NOT EXISTS version_id INTEGER REFERENCES mercuriale_versions(id);
+    -- Historique des fichiers : fichier d'origine de chaque version de mercuriale (téléchargeable)
+    ALTER TABLE mercuriale_versions ADD COLUMN IF NOT EXISTS fichier VARCHAR(120);
+    -- Migration des mercuriales enregistrées avant l'historique : une version par épicentre et année
+    INSERT INTO mercuriale_versions (epicentre, annee, nom_fichier, nombre_articles)
+      SELECT epicentre, annee_version, 'Mercuriale importée avant l’historique', count(*) FROM mercuriale_prix WHERE version_id IS NULL GROUP BY epicentre, annee_version;
+    UPDATE mercuriale_prix p SET version_id = (SELECT max(v.id) FROM mercuriale_versions v WHERE v.epicentre = p.epicentre AND v.annee = p.annee_version)
+      WHERE p.version_id IS NULL;
+    DROP INDEX IF EXISTS mercuriale_article_epicentre_annee_uq;
+    CREATE UNIQUE INDEX IF NOT EXISTS mercuriale_article_version_uq ON mercuriale_prix (code_article, version_id);
     CREATE TABLE IF NOT EXISTS marches (
       id SERIAL PRIMARY KEY,
       numero_dao VARCHAR(100) NOT NULL,
@@ -277,6 +295,21 @@ const SCHEMA_SQL = `
     -- Documents générés : délai d'exécution (planning) et mandataire (procuration)
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS delai_execution_jours INTEGER;
     -- Projet · type de procédure (ODS, CR, AMI, DPX, AO, AUTRE) et nature du marché
+    -- Fiche entreprise complète (assistant de démarrage)
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS forme_juridique VARCHAR(60);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS capital_social VARCHAR(60);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS numero_cnss VARCHAR(50);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS telephone2 VARCHAR(50);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS site_web VARCHAR(150);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS boite_postale VARCHAR(100);
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS domaines_activite VARCHAR(400);
+    -- Planning · date de démarrage (la date de fin se déduit du délai)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS date_demarrage VARCHAR(10);
+    -- Lettre de soumission conforme au DAO : modèle repris du dossier et champs renseignés (JSON)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS modele_lettre TEXT;
+    -- Dossier · mercuriale qui a servi de guide (version figée à la création, modifiable)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS mercuriale_version_id INTEGER REFERENCES mercuriale_versions(id);
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS lettre_saisie TEXT;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS type_procedure VARCHAR(10);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS procedure_autre VARCHAR(100);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS nature_marche VARCHAR(20);
@@ -314,6 +347,8 @@ const SCHEMA_SQL = `
       annee INTEGER NOT NULL,
       client VARCHAR(255) NOT NULL
     );
+    -- Références classées par domaine (déduit de l'objet, modifiable)
+    ALTER TABLE marches_similaires ADD COLUMN IF NOT EXISTS domaine VARCHAR(40);
     -- Étape 1 : checklist du dossier (pièces jointes, NÉANT, non exigées)
     CREATE TABLE IF NOT EXISTS pieces_dossier (
       id SERIAL PRIMARY KEY,
@@ -324,6 +359,75 @@ const SCHEMA_SQL = `
       nom_origine VARCHAR(150),
       date_expiration VARCHAR(10),
       UNIQUE (marche_id, code)
+    );
+    -- Lot 6 · « Passer outre » : motif de la dérogation sur une pièce incomplète
+    ALTER TABLE pieces_dossier ADD COLUMN IF NOT EXISTS motif VARCHAR(300);
+    -- Lot 7 · Laboratoire de prix : taux par catégorie de matériel (par entreprise) et saisies par ligne du devis
+    CREATE TABLE IF NOT EXISTS taux_categories (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      code VARCHAR(30) NOT NULL,
+      libelle VARCHAR(120) NOT NULL,
+      taux TEXT NOT NULL,
+      UNIQUE (entreprise_id, code)
+    );
+    CREATE TABLE IF NOT EXISTS prix_lignes (
+      ligne_id INTEGER PRIMARY KEY REFERENCES lignes_offre_financiere(id) ON DELETE CASCADE,
+      marche_id INTEGER NOT NULL REFERENCES marches(id) ON DELETE CASCADE,
+      categorie VARCHAR(30) NOT NULL,
+      prix_achat NUMERIC(15,2) NOT NULL,
+      autres_frais NUMERIC(15,2) NOT NULL DEFAULT 0,
+      marge_pct NUMERIC(7,2) NOT NULL,
+      prix_retenu NUMERIC(15,2)
+    );
+    -- Historique des fichiers : tous les DAO importés, conservés même sans marché créé
+    CREATE TABLE IF NOT EXISTS daos_importes (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      nom_origine VARCHAR(150) NOT NULL,
+      fichier VARCHAR(100) NOT NULL UNIQUE,
+      importe_le TIMESTAMP NOT NULL DEFAULT NOW(),
+      numero_dao VARCHAR(100),
+      marche_id INTEGER REFERENCES marches(id) ON DELETE SET NULL
+    );
+    -- Lot 4 · Circuit de validation : nombre de niveaux (0 : non configuré), validateurs par niveau, historique
+    CREATE TABLE IF NOT EXISTS circuits_validation (
+      entreprise_id INTEGER PRIMARY KEY REFERENCES entreprises(id),
+      niveaux INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS validateurs (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      niveau INTEGER NOT NULL,
+      utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+      UNIQUE (entreprise_id, niveau, utilisateur_id)
+    );
+    CREATE TABLE IF NOT EXISTS validations (
+      id SERIAL PRIMARY KEY,
+      marche_id INTEGER NOT NULL REFERENCES marches(id) ON DELETE CASCADE,
+      niveau INTEGER NOT NULL,
+      utilisateur_id INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
+      decision VARCHAR(12) NOT NULL,
+      commentaire VARCHAR(1000),
+      cree_le TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS etat_validation VARCHAR(14) NOT NULL DEFAULT 'MONTAGE';
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS niveau_validation INTEGER NOT NULL DEFAULT 0;
+    -- Lot 6 · Fiches techniques : une fiche par fourniture du marché
+    CREATE TABLE IF NOT EXISTS fiches_techniques (
+      id SERIAL PRIMARY KEY,
+      marche_id INTEGER NOT NULL REFERENCES marches(id) ON DELETE CASCADE,
+      designation VARCHAR(255) NOT NULL,
+      fichier VARCHAR(100),
+      nom_origine VARCHAR(150)
+    );
+    -- Lot 6 · Personnel exigé par le DAO : postes et expert affecté
+    CREATE TABLE IF NOT EXISTS personnel_exige (
+      id SERIAL PRIMARY KEY,
+      marche_id INTEGER NOT NULL REFERENCES marches(id) ON DELETE CASCADE,
+      poste VARCHAR(150) NOT NULL,
+      qualification VARCHAR(255),
+      expert_id INTEGER REFERENCES experts(id) ON DELETE SET NULL
     );
     CREATE TABLE IF NOT EXISTS materiels (
       id SERIAL PRIMARY KEY,

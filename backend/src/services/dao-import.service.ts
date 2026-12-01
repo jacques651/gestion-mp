@@ -1,5 +1,6 @@
 // Partie 3.1 du manuel (conformité) · Import d'un DAO avec OpenDataLoader PDF
 // Mode natif Java par défaut (rapide, hors-ligne). OCR hybride (serveur Python, port 5002) uniquement pour les scans.
+import { extraireModeleLettre } from '@domain/utils/lettre-modele-dao';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -159,7 +160,8 @@ export function analyserContenu(texteComplet: string, noeuds: ReturnType<typeof 
       const dqe = tableaux.map((t, i) => ({ i, ok: t.lignes.filter((l) => l.unite).length >= t.lignes.length / 2 })).filter((t) => t.ok).map((t) => t.i);
       if (dqe.length >= lots.length) lots.forEach((l, k) => { l.tableau = dqe[dqe.length - lots.length + k]; });
     }
-    return { texteComplet, tableaux, metadonnees, avertissements, ocr: parOcr };
+    // Lettre de soumission · modèle du DAO repris tel quel
+    return { texteComplet, tableaux, metadonnees, avertissements, ocr: parOcr, modeleLettre: extraireModeleLettre(texteComplet) };
 }
 
 /** Partie 3.1 · DAO au format Word (.docx) : lecture directe, sans Java ni OCR. */

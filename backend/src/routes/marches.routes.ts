@@ -1,4 +1,6 @@
 // Partie 8 · Routes HTTP des marchés publics
+import { changerMercuriale, referencesDossier } from '@backend/services/references-dossier.service';
+import { finalisationAutorisee } from '@backend/services/validation.service';
 import type { FastifyInstance } from 'fastify';
 import type { NouveauMarcheData, NouvelleLigneData, ParametresMarcheData } from '@domain/entities';
 import { creerMarche, getMarcheById, majParametresMarche, validerParametres, tronquerChampsMarche, getMarches, validerMarche, verifierDossierMarche } from '@backend/services/marche.service';
@@ -11,7 +13,7 @@ import { DOCUMENTS_GENERES, genererDocumentPdf, type DocumentGenere } from '@bac
 import { CODES_FORMULAIRES, type CodeFormulaire } from '@domain/utils/formulaires';
 import { enregistrerLettre, listerLettres } from '@backend/services/lettres-generees.service';
 import { genererDossierComplet } from '@backend/services/dossier.service';
-import { appliquerRabaisUniforme, ajouterLigne, listerLignes, marcheDeLEntreprise, modifierLigne, supprimerLigne, validerModificationLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
+import { appliquerRabaisUniforme, ajouterLigne, listerArticles, listerLignes, marcheDeLEntreprise, modifierLigne, supprimerLigne, validerModificationLigne, validerLigne, verifierLigne } from '@backend/services/lignes.service';
 
 export async function marchesRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/marches', async (req) => getMarches(entrepriseCourante(req)));
@@ -68,7 +70,7 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     if (typeof req.body?.prixUnitaireHT !== 'number') return reply.code(400).send({ erreur: 'prixUnitaireHT (nombre) obligatoire.' });
     // Partie 6 · Prix libres : aucun contrôle mercuriale
     if (!m.utiliserMercuriale) return { statut: 'CONFORME', message: 'Prix libre : la mercuriale n’est pas utilisée pour ce marché.', article: null };
-    return verifierLigne(req.body, m.epicentre);
+    return verifierLigne(req.body, m.epicentre, m.id);
   });
 
   app.post<ParamsMarche>('/api/marches/:id/lignes', async (req, reply) => {
@@ -78,6 +80,19 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     const problemes = validerLigne(d);
     if (problemes.length) return reply.code(400).send({ erreur: `Ligne invalide : ${problemes.join(', ')}.` });
     return reply.code(201).send(await ajouterLigne(m.id, m.epicentre, d as NouvelleLigneData, m.utiliserMercuriale));
+  });
+
+  // Dossier · documents de référence : DAO du dossier et mercuriale qui a servi de guide
+  app.get<{ Params: { id: string } }>('/api/marches/:id/references', async (req, reply) =>
+    (await referencesDossier(Number(req.params.id), entrepriseCourante(req))) ?? reply.code(404).send({ erreur: 'Marché introuvable.' }));
+  app.put<{ Params: { id: string }; Body: { versionId?: number } }>('/api/marches/:id/mercuriale', async (req, reply) => {
+    const v = req.body?.versionId;
+    if (v !== undefined && !Number.isInteger(v)) return reply.code(400).send({ erreur: 'Version invalide.' });
+    return (await changerMercuriale(Number(req.params.id), entrepriseCourante(req), v)) ?? reply.code(404).send({ erreur: 'Marché ou version introuvable (même épicentre exigé).' });
+  });
+  app.get<{ Params: { id: string } }>('/api/marches/:id/articles-mercuriale', async (req, reply) => {
+    const m = await marcheDeLEntreprise(Number(req.params.id), entrepriseCourante(req));
+    return m ? listerArticles(m.epicentre, m.id) : reply.code(404).send({ erreur: 'Marché introuvable.' });
   });
 
   // Partie 7 · DQE modifiable sur la page Détail marché
@@ -120,7 +135,11 @@ export async function marchesRoutes(app: FastifyInstance): Promise<void> {
     const exemplaire = (req.query.exemplaire ?? 'ORIGINAL').toUpperCase();
     if (offre !== 'TECHNIQUE' && offre !== 'FINANCIERE') return reply.code(400).send({ erreur: 'Offre : TECHNIQUE ou FINANCIERE.' });
     if (exemplaire !== 'ORIGINAL' && exemplaire !== 'COPIE') return reply.code(400).send({ erreur: 'Exemplaire : ORIGINAL ou COPIE.' });
-    const r = await assemblerDossier(Number(req.params.id), entrepriseCourante(req), offre, exemplaire, optionsLettre(req, req.query));
+    // Lot 4 · Le dossier final n'est produit qu'après toutes les validations (si un circuit est configuré)
+    const f = await finalisationAutorisee(Number(req.params.id), entrepriseCourante(req));
+    if (!f.ok) return reply.code(409).send({ erreur: f.raison });
+    const r = await assemblerDossier(Number(req.params.id), entrepriseCourante(req), offre, exemplaire, optionsLettre(req, req.query),
+      { emplacements: (req.query as Record<string, string | undefined>).emplacements === '1' });
     if (!r.ok) return reply.code(r.statut).send({ erreur: r.erreur });
     return reply.header('Content-Type', 'application/pdf').header('X-Pieces-Manquantes', String(r.manques.length))
       .header('Content-Disposition', `attachment; filename="${r.nomFichier}"`).send(r.pdf);

@@ -14,6 +14,13 @@ const colonnes = {
   anneeEnregistrement: entreprises.anneeEnregistrement, categorie: entreprises.categorie, promoteurNom: entreprises.promoteurNom,
   promoteurSexe: entreprises.promoteurSexe, signataireNom: entreprises.signataireNom, comptesBancaires: entreprises.comptesBancaires,
   mandataireNom: entreprises.mandataireNom, mandataireQualite: entreprises.mandataireQualite,
+  formeJuridique: entreprises.formeJuridique,
+  capitalSocial: entreprises.capitalSocial,
+  numeroCnss: entreprises.numeroCnss,
+  telephone2: entreprises.telephone2,
+  siteWeb: entreprises.siteWeb,
+  boitePostale: entreprises.boitePostale,
+  domainesActivite: entreprises.domainesActivite,
 };
 
 export async function getEntreprise(id: number): Promise<EntrepriseDetail | null> {
@@ -32,6 +39,7 @@ export class ErreurIfuDejaUtilise extends Error {
 const LIMITES: Record<string, number> = {
   raisonSociale: 255, ifu: 50, rccm: 50, adresse: 255, telephone: 50, email: 100, banqueCaution: 100, qualiteSignataire: 100, enteteTexte: 400,
   categorie: 60, promoteurNom: 150, promoteurSexe: 10, signataireNom: 150, comptesBancaires: 400, mandataireNom: 150, mandataireQualite: 100,
+  formeJuridique: 60, capitalSocial: 60, numeroCnss: 50, telephone2: 50, siteWeb: 150, boitePostale: 100, domainesActivite: 400,
 };
 
 export function validerMiseAJour(d: MiseAJourEntreprise): string[] {
@@ -59,6 +67,7 @@ export async function majEntreprise(id: number, d: MiseAJourEntreprise): Promise
     categorie: texte(d.categorie), promoteurNom: texte(d.promoteurNom), promoteurSexe: texte(d.promoteurSexe),
     signataireNom: texte(d.signataireNom), comptesBancaires: texte(d.comptesBancaires),
     mandataireNom: texte(d.mandataireNom), mandataireQualite: texte(d.mandataireQualite),
+    formeJuridique: texte(d.formeJuridique), capitalSocial: texte(d.capitalSocial), numeroCnss: texte(d.numeroCnss), telephone2: texte(d.telephone2), siteWeb: texte(d.siteWeb), boitePostale: texte(d.boitePostale), domainesActivite: texte(d.domainesActivite),
     anneeEnregistrement: d.anneeEnregistrement === null ? null : typeof d.anneeEnregistrement === 'number' ? d.anneeEnregistrement : undefined,
     regimeImposition: d.regimeImposition, statutJeunePme: typeof d.statutJeunePme === 'boolean' ? d.statutJeunePme : undefined,
   };

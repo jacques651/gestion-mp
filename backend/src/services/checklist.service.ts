@@ -11,6 +11,7 @@ import { getEntreprise } from '@backend/services/entreprise.service';
 import { listerExperts } from '@backend/services/experts.service';
 import { listerSimilaires, tableauMaterielMarche } from '@backend/services/references.service';
 import { cheminFichier, supprimerFichier } from '@backend/services/fichiers.service';
+import { listerFiches, listerPostes } from '@backend/services/controles-technique.service';
 
 const codesConnus = new Set(PIECES_DOSSIER.map((p) => p.code));
 export const pieceConnue = (code: string) => codesConnus.has(code);
@@ -28,13 +29,18 @@ export async function checklistMarche(marcheId: number, entrepriseId: number): P
   const experts = await listerExperts(entrepriseId);
   const materiel = await tableauMaterielMarche(marcheId, entrepriseId);
   const saisies = (await db.select().from(piecesDossier).where(eq(piecesDossier.marcheId, marcheId)))
-    .map((s) => ({ code: s.code, statut: s.statut as SaisiePiece['statut'], nomOrigine: s.nomOrigine, dateExpiration: s.dateExpiration }));
+    .map((s) => ({ code: s.code, statut: s.statut as SaisiePiece['statut'], nomOrigine: s.nomOrigine, dateExpiration: s.dateExpiration, motif: s.motif }));
+  // Lot 6 · Fiches techniques par fourniture et postes exigés par le DAO
+  const fiches = await listerFiches(marcheId);
+  const postes = await listerPostes(marcheId, entrepriseId);
   return evaluerDossier({
     dateLimite: dateReference(detail.marche.dateLimiteDepot),
     entreprise: { ifu: entreprise.ifu, adresse: entreprise.adresse, telephone: entreprise.telephone, email: entreprise.email, rccm: entreprise.rccm, qualiteSignataire: entreprise.qualiteSignataire,
       anneeEnregistrement: entreprise.anneeEnregistrement ? String(entreprise.anneeEnregistrement) : null, signataireNom: entreprise.signataireNom ?? null,
       mandataireNom: entreprise.mandataireNom ?? null },
     delaiJours: detail.marche.delaiExecutionJours ?? null,
+    dateDemarrage: detail.marche.dateDemarrage ?? null,
+    dao: !!detail.marche.daoNomOrigine,
     secop: { manquantes: detail.verification?.piecesManquantes ?? [], expirees: detail.verification?.piecesExpirees ?? [] },
     lignes: { nombre, sansPrix },
     experts: { nombre: experts.length, sansDiplome: experts.filter((x) => !x.aUnDiplome).length, alertesNonIgnorees: experts.filter((x) => (x.alertes?.length ?? 0) > 0 && !x.ignorerAlertes).length },
@@ -42,7 +48,12 @@ export async function checklistMarche(marcheId: number, entrepriseId: number): P
       exige: materiel?.exige.length ?? 0,
       manques: materiel?.lignes.filter((l) => l.manque).length ?? 0,
       sansJustificatif: materiel?.lignes.filter((l) => l.materiel && !l.materiel.justificatifs.length).length ?? 0,
+      manquesNoms: materiel?.lignes.filter((l) => l.manque).map((l) => l.exige) ?? [],
+      sansJustificatifNoms: materiel?.lignes.filter((l) => l.materiel && !l.materiel.justificatifs.length).map((l) => l.materiel!.designation) ?? [],
     },
+    fiches: { articles: fiches.length, sansFiche: fiches.filter((f) => !f.aUneFiche).map((f) => f.designation) },
+    postes: { nombre: postes.length, nonPourvus: postes.filter((x) => !x.expertId).map((x) => x.poste),
+      sansDiplome: postes.filter((x) => x.expertId && !x.expertADiplome).map((x) => `${x.expertNom} (${x.poste})`) },
     references: (await listerSimilaires(entrepriseId)).length,
     saisies,
     contexte: await contexteProjet(marcheId, detail.marche),
@@ -67,7 +78,7 @@ export async function completudeMarches(entrepriseId: number): Promise<Completud
 }
 
 /** Enregistre le choix pour une pièce (« NÉANT », non exigée, jointe) ; un fichier remplacé est supprimé. */
-export async function enregistrerSaisie(marcheId: number, entrepriseId: number, code: string, v: { statut: SaisiePiece['statut']; fichier?: string | null; nomOrigine?: string | null; dateExpiration?: string | null }): Promise<void> {
+export async function enregistrerSaisie(marcheId: number, entrepriseId: number, code: string, v: { statut: SaisiePiece['statut']; fichier?: string | null; nomOrigine?: string | null; dateExpiration?: string | null; motif?: string | null }): Promise<void> {
   const [ancien] = await db.select().from(piecesDossier).where(and(eq(piecesDossier.marcheId, marcheId), eq(piecesDossier.code, code)));
   if (ancien?.fichier && ancien.fichier !== v.fichier && v.fichier !== undefined) supprimerFichier(entrepriseId, ancien.fichier);
   const valeurs = {
@@ -75,6 +86,7 @@ export async function enregistrerSaisie(marcheId: number, entrepriseId: number, 
     fichier: v.fichier === undefined ? ancien?.fichier ?? null : v.fichier,
     nomOrigine: v.nomOrigine === undefined ? ancien?.nomOrigine ?? null : v.nomOrigine,
     dateExpiration: v.dateExpiration === undefined ? ancien?.dateExpiration ?? null : v.dateExpiration,
+    motif: v.motif === undefined ? ancien?.motif ?? null : v.motif,
   };
   await db.insert(piecesDossier).values({ marcheId, code, ...valeurs })
     .onConflictDoUpdate({ target: [piecesDossier.marcheId, piecesDossier.code], set: valeurs });

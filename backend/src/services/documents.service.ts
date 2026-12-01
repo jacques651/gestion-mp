@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import { structurerDqe } from '@domain/rules/dqe.rules';
 import { construireEngagement, construireMethodologie, construireProcuration, planifier, type TacheGantt } from '@domain/utils/documents-entreprise';
 import { lieuEtDate, referenceDossier } from '@domain/utils/formulaires';
+import { echellePlanning } from '@domain/utils/planning';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
@@ -80,27 +81,38 @@ export async function genererPlanningPdf(marcheId: number, entrepriseId: number,
     doc.font('Helvetica').fontSize(9).text(lieuEtDate(d.lieu, d.date), gauche, doc.y, { width: largeur, align: 'right' });
     doc.moveDown(0.3).font('Helvetica-Bold').fontSize(9).text(referenceDossier(d.marche), { width: largeur });
     doc.moveDown(0.5).fontSize(12).text(`PLANNING D’EXÉCUTION${delai ? ` · DÉLAI : ${delai} JOURS` : ''}`, { width: largeur, align: 'center', underline: true });
+    // Planning · période réelle si la date de démarrage est connue (fin = démarrage + délai)
+    const echelle = echellePlanning(Math.max(1, delai), detail.marche.dateDemarrage);
+    if (delai && echelle.periode) doc.moveDown(0.3).font('Helvetica').fontSize(10).text(`Période d’exécution : ${echelle.periode}`, { width: largeur, align: 'center' });
+    else if (delai && echelle.demarrageManquant) doc.moveDown(0.3).font('Helvetica-Oblique').fontSize(9).fillColor('#b45309').text('Date de démarrage à préciser (Détail marché) pour situer ce délai court dans le calendrier.', { width: largeur, align: 'center' }).fillColor('black');
     doc.moveDown(0.6);
     if (!taches.length) {
       doc.font('Helvetica').fontSize(11).text(delai ? 'Aucune ligne dans l’offre financière : planning impossible.' : 'Délai d’exécution inconnu : saisissez-le sur le Détail marché (paramètres de prix).', { width: largeur, align: 'center' });
       doc.end();
       return;
     }
-    // Échelle : semaines (S1, S2…) jusqu'à 26 semaines, sinon mois (M1, M2…)
-    const pas = delai <= 182 ? 7 : 30;
-    const nbCol = Math.ceil(delai / pas);
+    // Échelle : jours jusqu'à 31 jours, semaines jusqu'à 26 semaines, sinon mois (dates réelles si le démarrage est connu)
+    const pas = echelle.pas;
+    const nbCol = echelle.colonnes.length;
     const colTitre = largeur * 0.34;
     const colMontant = largeur * 0.1;
     const xGrille = gauche + colTitre + colMontant;
     const lCol = (largeur - colTitre - colMontant) / nbCol;
     const hLigne = 18;
+    const hEntete = echelle.colonnes.some((c) => c.date) ? 26 : hLigne;
     let y = doc.y;
     const cadre = (x: number, w: number, h: number, fond?: string) => { if (fond) doc.rect(x, y, w, h).fill(fond).fillColor('black'); doc.lineWidth(0.4).rect(x, y, w, h).stroke(); };
     // En-tête de la grille
-    cadre(gauche, colTitre, hLigne, '#e5e7eb'); cadre(gauche + colTitre, colMontant, hLigne, '#e5e7eb');
+    cadre(gauche, colTitre, hEntete, '#e5e7eb'); cadre(gauche + colTitre, colMontant, hEntete, '#e5e7eb');
     doc.font('Helvetica-Bold').fontSize(8).text('Désignation', gauche + 4, y + 5, { width: colTitre - 8 }).text('Montant HT', gauche + colTitre + 2, y + 5, { width: colMontant - 4, align: 'center' });
-    for (let i = 0; i < nbCol; i++) { cadre(xGrille + i * lCol, lCol, hLigne, '#e5e7eb'); doc.font('Helvetica-Bold').fontSize(nbCol > 20 ? 6 : 7.5).text(`${pas === 7 ? 'S' : 'M'}${i + 1}`, xGrille + i * lCol, y + 6, { width: lCol, align: 'center' }); }
-    y += hLigne;
+    const taillePolice = nbCol > 24 ? 5 : nbCol > 16 ? 6 : 7.5;
+    echelle.colonnes.forEach((c, i) => {
+      cadre(xGrille + i * lCol, lCol, hEntete, '#e5e7eb');
+      doc.font('Helvetica-Bold').fontSize(taillePolice).text(c.libelle, xGrille + i * lCol + 1, y + 4, { width: lCol - 2, align: 'center' });
+      // Jours et semaines datés : date (JJ/MM) sous le libellé
+      if (c.date) doc.font('Helvetica').fontSize(taillePolice - 0.5).text(c.date, xGrille + i * lCol, y + 14, { width: lCol, align: 'center' });
+    });
+    y += hEntete;
     const montants = new Map(chapitres.map((c) => [c.titre, c.montant]));
     for (const t of taches) {
       if (y + hLigne > doc.page.height - doc.page.margins.bottom - 60) { doc.addPage(); y = doc.y + 10; }
@@ -115,7 +127,7 @@ export async function genererPlanningPdf(marcheId: number, entrepriseId: number,
       y += hLigne;
     }
     doc.y = y + 10;
-    doc.font('Helvetica').fontSize(8).fillColor('#475569').text(`Durée totale : ${delai} jours à compter de l’ordre de service de démarrage. Les phases se chevauchent pour tenir le délai ; les corps d’état secondaires sont menés en parallèle.`, gauche, doc.y, { width: largeur }).fillColor('black');
+    doc.font('Helvetica').fontSize(8).fillColor('#475569').text(`Durée totale : ${delai} jours à compter de l’ordre de service de démarrage${echelle.periode ? `, soit ${echelle.periode.replace(/ \(.*\)$/, '')}` : ''}. Les phases se chevauchent pour tenir le délai ; les corps d’état secondaires sont menés en parallèle.`, gauche, doc.y, { width: largeur }).fillColor('black');
     doc.moveDown(1.2).font('Helvetica-Bold').fontSize(10).text(e.qualiteSignataire?.trim() || 'Le Soumissionnaire', gauche + largeur * 0.6, doc.y, { width: largeur * 0.4, align: 'center' });
     doc.moveDown(2.5).text(e.signataireNom?.trim() || '', gauche + largeur * 0.6, doc.y, { width: largeur * 0.4, align: 'center', underline: true });
     doc.end();

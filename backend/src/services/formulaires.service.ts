@@ -1,5 +1,7 @@
 // Étape 3 · Formulaires de l'entreprise sur papier en-tête : logo, lieu et date, référence du dossier, titre,
 // contenu, bloc de signature (qualité, nom) et pied de page (adresse, IFU, RCCM, comptes bancaires)
+import { listerPostes } from '@backend/services/controles-technique.service';
+import { trierPourMarche } from '@domain/rules/domaines.rules';
 import PDFDocument from 'pdfkit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
@@ -25,8 +27,14 @@ export async function donneesFormulaires(marcheId: number, entrepriseId: number,
     marche: { numeroDao: m.numeroDao, objetMarche: m.objetMarche, autoriteContractante: m.autoriteContractante, lot: m.lot, nomPrm: m.nomPrm },
     lieu: o.lieu?.trim() || 'Ouagadougou',
     date: o.date && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : new Date().toISOString().slice(0, 10),
-    personnel: (await listerExperts(entrepriseId)).map((x) => ({ poste: x.postePropose, nom: x.nomComplet })),
-    similaires: await listerSimilaires(entrepriseId),
+    // Lot 6 · Postes exigés par le DAO (avec l'expert affecté) ; sinon tous les experts de l'entreprise
+    personnel: await (async () => {
+      const postes = await listerPostes(marcheId, entrepriseId);
+      return postes.length ? postes.map((x) => ({ poste: x.poste, nom: x.expertNom ?? 'Non pourvu' }))
+        : (await listerExperts(entrepriseId)).map((x) => ({ poste: x.postePropose, nom: x.nomComplet }));
+    })(),
+    // Références du domaine du marché d'abord (groupe électrogène, solaire…), puis les autres
+    similaires: trierPourMarche(await listerSimilaires(entrepriseId), m.objetMarche),
     neant,
     materiel: (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes.map((l) => ({ description: l.description, quantite: l.quantite, ageEtat: l.ageEtat, appartenance: l.appartenance, exige: l.exige })) ?? [],
   };

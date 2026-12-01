@@ -30,6 +30,14 @@ export const entreprises = pgTable('entreprises', {
   // Procuration · Personne qui signe l'offre à la place du gérant (vide : le gérant signe, pas de procuration)
   mandataireNom: varchar('mandataire_nom', { length: 150 }),
   mandataireQualite: varchar('mandataire_qualite', { length: 100 }),
+  // Fiche entreprise complète (assistant de démarrage)
+  formeJuridique: varchar('forme_juridique', { length: 60 }),
+  capitalSocial: varchar('capital_social', { length: 60 }),
+  numeroCnss: varchar('numero_cnss', { length: 50 }),
+  telephone2: varchar('telephone2', { length: 50 }),
+  siteWeb: varchar('site_web', { length: 150 }),
+  boitePostale: varchar('boite_postale', { length: 100 }),
+  domainesActivite: varchar('domaines_activite', { length: 400 }),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -58,9 +66,34 @@ export const mercurialePrix = pgTable(
     prixMinimum: numeric('prix_minimum', { precision: 15, scale: 2 }).notNull(),
     prixMoyen: numeric('prix_moyen', { precision: 15, scale: 2 }).notNull(),
     prixMaximum: numeric('prix_maximum', { precision: 15, scale: 2 }).notNull(),
+    // Historique : version (import) à laquelle appartient l'article
+    versionId: integer('version_id').references(() => mercurialeVersions.id),
   },
-  (t) => [uniqueIndex('mercuriale_article_epicentre_annee_uq').on(t.codeArticle, t.epicentre, t.anneeVersion)]
+  (t) => [uniqueIndex('mercuriale_article_version_uq').on(t.codeArticle, t.versionId)]
 );
+
+// Historique des mercuriales : une version par import (la plus récente d'un épicentre est en vigueur)
+export const mercurialeVersions = pgTable('mercuriale_versions', {
+  id: serial('id').primaryKey(),
+  epicentre: varchar('epicentre', { length: 50 }).notNull(),
+  annee: integer('annee').notNull(),
+  nomFichier: varchar('nom_fichier', { length: 255 }).notNull(),
+  importeLe: timestamp('importe_le').notNull().defaultNow(),
+  nombreArticles: integer('nombre_articles').notNull().default(0),
+  // Fichier d'origine conservé (data/mercuriales), téléchargeable depuis l'historique
+  fichier: varchar('fichier', { length: 120 }),
+});
+
+// Historique des fichiers : tous les DAO importés (fichier conservé), rattachés au marché créé le cas échéant
+export const daosImportes = pgTable('daos_importes', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  nomOrigine: varchar('nom_origine', { length: 150 }).notNull(),
+  fichier: varchar('fichier', { length: 100 }).notNull().unique(),
+  importeLe: timestamp('importe_le').notNull().defaultNow(),
+  numeroDao: varchar('numero_dao', { length: 100 }),
+  marcheId: integer('marche_id').references(() => marches.id, { onDelete: 'set null' }),
+});
 
 // Marchés (DAO) suivis
 export const marches = pgTable('marches', {
@@ -90,6 +123,16 @@ export const marches = pgTable('marches', {
   delaiExecutionJours: integer('delai_execution_jours'),
   // Projet · type de procédure et nature du marché
   typeProcedure: varchar('type_procedure', { length: 10 }),
+  // Planning · date de démarrage AAAA-MM-JJ (fin = démarrage + délai)
+  dateDemarrage: varchar('date_demarrage', { length: 10 }),
+  // Lettre de soumission conforme au DAO : modèle tel quel et saisie des champs entre crochets (JSON)
+  modeleLettre: text('modele_lettre'),
+  // Dossier · version de mercuriale qui a servi de guide aux prix (null : en vigueur de l'épicentre)
+  mercurialeVersionId: integer('mercuriale_version_id'),
+  // Lot 4 · État de validation : MONTAGE, EN_VALIDATION (niveau en cours), VALIDE
+  etatValidation: varchar('etat_validation', { length: 14 }).notNull().default('MONTAGE'),
+  niveauValidation: integer('niveau_validation').notNull().default(0),
+  lettreSaisie: text('lettre_saisie'),
   procedureAutre: varchar('procedure_autre', { length: 100 }),
   natureMarche: varchar('nature_marche', { length: 20 }),
   // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom
@@ -203,6 +246,8 @@ export const marchesSimilaires = pgTable('marches_similaires', {
   montant: numeric('montant', { precision: 15, scale: 2 }).notNull(),
   annee: integer('annee').notNull(),
   client: varchar('client', { length: 255 }).notNull(),
+  // Domaine de la référence (Groupes électrogènes, Énergie solaire…), déduit de l'objet puis modifiable
+  domaine: varchar('domaine', { length: 40 }),
 });
 
 // Partie 10 · Matériel de l'entreprise et justificatifs (JSON : [{ type, fichier, nomOrigine }])
@@ -227,7 +272,67 @@ export const piecesDossier = pgTable('pieces_dossier', {
   fichier: varchar('fichier', { length: 100 }),
   nomOrigine: varchar('nom_origine', { length: 150 }),
   dateExpiration: varchar('date_expiration', { length: 10 }),
+  // Lot 6 · Motif quand on passe outre une pièce incomplète
+  motif: varchar('motif', { length: 300 }),
 }, (t) => [uniqueIndex('pieces_dossier_marche_code').on(t.marcheId, t.code)]);
+
+// Lot 7 · Laboratoire de prix : taux par catégorie (JSON des pourcentages) et saisies par ligne du devis
+export const tauxCategories = pgTable('taux_categories', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  code: varchar('code', { length: 30 }).notNull(),
+  libelle: varchar('libelle', { length: 120 }).notNull(),
+  taux: text('taux').notNull(),
+}, (t) => [uniqueIndex('taux_categories_entreprise_code').on(t.entrepriseId, t.code)]);
+export const prixLignes = pgTable('prix_lignes', {
+  ligneId: integer('ligne_id').primaryKey().references(() => lignesOffreFinanciere.id, { onDelete: 'cascade' }),
+  marcheId: integer('marche_id').notNull().references(() => marches.id, { onDelete: 'cascade' }),
+  categorie: varchar('categorie', { length: 30 }).notNull(),
+  prixAchat: numeric('prix_achat', { precision: 15, scale: 2 }).notNull(),
+  autresFrais: numeric('autres_frais', { precision: 15, scale: 2 }).notNull().default('0'),
+  margePct: numeric('marge_pct', { precision: 7, scale: 2 }).notNull(),
+  prixRetenu: numeric('prix_retenu', { precision: 15, scale: 2 }),
+});
+
+// Lot 4 · Circuit de validation (par entreprise) et historique des décisions (par marché)
+export const circuitsValidation = pgTable('circuits_validation', {
+  entrepriseId: integer('entreprise_id').primaryKey().references(() => entreprises.id),
+  niveaux: integer('niveaux').notNull().default(0),
+});
+export const validateurs = pgTable('validateurs', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  niveau: integer('niveau').notNull(),
+  utilisateurId: integer('utilisateur_id').notNull().references(() => utilisateurs.id, { onDelete: 'cascade' }),
+}, (t) => [uniqueIndex('validateurs_entreprise_niveau_utilisateur').on(t.entrepriseId, t.niveau, t.utilisateurId)]);
+export const validations = pgTable('validations', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id, { onDelete: 'cascade' }),
+  niveau: integer('niveau').notNull(),
+  utilisateurId: integer('utilisateur_id').references(() => utilisateurs.id, { onDelete: 'set null' }),
+  /** SOUMIS (monteur), VALIDE (validateur du niveau), RENVOYE (retour au montage avec commentaire) */
+  decision: varchar('decision', { length: 12 }).notNull(),
+  commentaire: varchar('commentaire', { length: 1000 }),
+  creeLe: timestamp('cree_le').notNull().defaultNow(),
+});
+
+// Lot 6 · Fiches techniques : une fiche par fourniture du marché
+export const fichesTechniques = pgTable('fiches_techniques', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id, { onDelete: 'cascade' }),
+  designation: varchar('designation', { length: 255 }).notNull(),
+  fichier: varchar('fichier', { length: 100 }),
+  nomOrigine: varchar('nom_origine', { length: 150 }),
+});
+
+// Lot 6 · Personnel exigé par le DAO : postes et expert affecté
+export const personnelExige = pgTable('personnel_exige', {
+  id: serial('id').primaryKey(),
+  marcheId: integer('marche_id').notNull().references(() => marches.id, { onDelete: 'cascade' }),
+  poste: varchar('poste', { length: 150 }).notNull(),
+  qualification: varchar('qualification', { length: 255 }),
+  expertId: integer('expert_id').references(() => experts.id, { onDelete: 'set null' }),
+});
 
 // Archives · Dossier monté enregistré (une version figée par enregistrement : ZIP complet)
 export const archivesDossiers = pgTable('archives_dossiers', {

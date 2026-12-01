@@ -54,8 +54,9 @@ describe('Import et consultation de la mercuriale', () => {
   it('liste les versions disponibles', async () => {
     const v = (await app.inject({ method: 'GET', url: '/api/mercuriale/versions' })).json();
     expect(v).toEqual(expect.arrayContaining([
-      { epicentre: 'OUAGADOUGOU', anneeVersion: 2026, nombreArticles: 3 },
-      { epicentre: 'OUAGADOUGOU', anneeVersion: 2025, nombreArticles: 1 },
+      // Historique · chaque import est une version (avec fichier, date et mention « en vigueur »)
+      expect.objectContaining({ epicentre: 'OUAGADOUGOU', anneeVersion: 2026, nombreArticles: 3, enVigueur: true }),
+      expect.objectContaining({ epicentre: 'OUAGADOUGOU', anneeVersion: 2025, nombreArticles: 1, enVigueur: false }),
     ]));
   });
 

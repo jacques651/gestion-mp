@@ -5,6 +5,7 @@ import type { MarcheVue } from '@domain/entities';
 import { analyserOab } from '@domain/rules/oab.rules';
 import { montantsLettre } from '@domain/utils/lettrePartie5';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
+import { DELAI_COURT_JOURS, dateCourte, dateFin } from '@domain/utils/planning';
 import { majParametresMarche } from '@frontend/features/marches/marches.api';
 
 const fcfa = (n: number) => `${formaterMontant(n)} FCFA`;
@@ -28,6 +29,7 @@ export function BandeauPrix({ marche, totauxLignesHT, regimeImposition, financem
   const [moyenneP, setMoyenneP] = useState('');
   const [delai, setDelai] = useState('');
   const [dateDepot, setDateDepot] = useState('');
+  const [demarrage, setDemarrage] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
   useEffect(() => {
     setPrev(marche.montantPrevisionnelHT ? String(marche.montantPrevisionnelHT) : '');
@@ -35,6 +37,7 @@ export function BandeauPrix({ marche, totauxLignesHT, regimeImposition, financem
     setHaut(String(marche.coefOabHaut));
     setDelai(marche.delaiExecutionJours ? String(marche.delaiExecutionJours) : '');
     setDateDepot(marche.dateLimiteDepot ? marche.dateLimiteDepot.slice(0, 10) : '');
+    setDemarrage(marche.dateDemarrage ?? '');
   }, [marche]);
 
   // P : moyenne des offres, inconnue avant l'ouverture des plis (on prend notre offre si non saisie)
@@ -92,6 +95,12 @@ export function BandeauPrix({ marche, totauxLignesHT, regimeImposition, financem
           <label className="text-tk-muted">Délai d’exécution (jours)
             <input type="number" min={1} className={`${champ} mt-1`} value={delai} onChange={(e) => setDelai(e.target.value)}
               onBlur={() => void enregistrer({ delaiExecutionJours: delai.trim() ? Number(delai) : null })} /></label>
+          {/* Planning · date de démarrage : la date de fin se calcule avec le délai (exigée pour un délai court) */}
+          <label className="text-tk-muted">Date de démarrage{Number(delai) > 0 && Number(delai) <= DELAI_COURT_JOURS && !demarrage && <span className="text-orange-600"> *</span>}
+            <input type="date" className={`${champ} mt-1`} value={demarrage} onChange={(e) => setDemarrage(e.target.value)}
+              onBlur={() => void enregistrer({ dateDemarrage: demarrage || null })} />
+            {demarrage && Number(delai) > 0 && <span className="mt-1 block text-xs">Fin : {dateCourte(dateFin(demarrage, Number(delai)))}</span>}
+          </label>
           {/* Date limite facultative à la création : renseignable ici dès qu'elle est connue */}
           <label className="text-tk-muted">Date limite de dépôt
             <input type="date" className={`${champ} mt-1`} value={dateDepot} onChange={(e) => setDateDepot(e.target.value)}

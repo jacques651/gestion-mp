@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { extraireDaoNatif, extraireDaoDocx, ErreurDao } from '@backend/services/dao-import.service';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import { enregistrerFichier } from '@backend/services/fichiers.service';
+import { enregistrerDaoImporte } from '@backend/services/historique-fichiers.service';
 
 const TAILLE_MAX = 20 * 1024 * 1024; // 20 Mo : un DAO complet peut compter plusieurs dizaines de pages
 
@@ -32,11 +33,14 @@ export async function daoImportRoutes(app: FastifyInstance): Promise<void> {
     if (!tampon?.length) return reply.code(400).send({ erreur: 'Aucun fichier reçu.' });
     // Archives · Le DAO d'origine est conservé dans les fichiers de l'entreprise, puis rattaché au marché créé
     const nomOrigine = partieNom.slice(0, 150);
-    const conserver = <T extends object>(r: T, t: Buffer): T & { fichierDao?: string; nomFichierDao?: string } => {
+    const conserver = async <T extends object>(r: T, t: Buffer): Promise<T & { fichierDao?: string; nomFichierDao?: string }> => {
       // Conservation facultative : jamais d'échec d'analyse à cause d'elle (utilisateur absent, disque plein…)
       try {
         const f = enregistrerFichier(entrepriseCourante(req), 'dao', t, { tailleMax: TAILLE_MAX, docx: true });
-        return 'nom' in f ? { ...r, fichierDao: f.nom, nomFichierDao: nomOrigine } : r;
+        if (!('nom' in f)) return r;
+        // Historique des fichiers : chaque DAO importé reste consultable, même sans marché créé
+        await enregistrerDaoImporte(entrepriseCourante(req), f.nom, nomOrigine, (r as { metadonnees?: { numeroDao?: string } }).metadonnees?.numeroDao ?? null);
+        return { ...r, fichierDao: f.nom, nomFichierDao: nomOrigine };
       } catch { return r; }
     };
     // Partie 3.1 · Document Word (.docx, signature ZIP « PK ») : lecture directe

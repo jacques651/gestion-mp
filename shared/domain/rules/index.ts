@@ -15,3 +15,8 @@ export * from './cv.rules';
 export * from './dossier.rules';
 export * from './dqe.rules';
 export * from './procedure.rules';
+export * from './tableau-bord.rules';
+export * from './domaines.rules';
+export * from './fiche-entreprise.rules';
+export * from './laboratoire-prix.rules';
+export * from './validation.rules';

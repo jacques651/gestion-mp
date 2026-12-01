@@ -36,7 +36,14 @@ export interface EtatLicence {
 
 /** État recalculé (l'expiration est revérifiée chaque jour). */
 let cache: { jour: string; etat: EtatLicence } | null = null;
+/**
+ * Mode développement : licence désactivée avec « npm run dev » (option --sans-licence du script backend).
+ * Jamais dans l'exécutable livré (process.pkg) ni avec « npm start ».
+ */
+export const LICENCE_DESACTIVEE = !(process as { pkg?: unknown }).pkg && process.argv.includes('--sans-licence');
+
 export function etatLicence(): EtatLicence {
+  if (LICENCE_DESACTIVEE) return { active: true, empreinte: obtenirEmpreinte(), client: 'Mode développement', expireLe: null, message: 'Mode développement : licence désactivée' };
   const jour = aujourdhuiISO();
   if (cache?.jour === jour) return cache.etat;
   const empreinte = obtenirEmpreinte();

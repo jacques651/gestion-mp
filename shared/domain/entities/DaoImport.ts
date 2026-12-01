@@ -51,4 +51,6 @@ export interface ResultatAnalyseDao {
   /** Archives · Fichier DAO d'origine conservé (à transmettre à la création du marché) */
   fichierDao?: string;
   nomFichierDao?: string;
+  /** Lettre de soumission · modèle du DAO (texte tel quel, champs entre crochets), null si introuvable */
+  modeleLettre?: string | null;
 }

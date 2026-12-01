@@ -22,11 +22,13 @@ export async function mercurialeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/mercuriale/versions', async () => listerVersions());
 
   // Partie 13.4 · Consultation d'UNE mercuriale : épicentre et année obligatoires, recherche et catégorie facultatives
-  app.get<{ Querystring: { epicentre?: string; annee?: string; q?: string; categorie?: string } }>('/api/mercuriale/consulter', async (req, reply) => {
+  app.get<{ Querystring: { epicentre?: string; annee?: string; q?: string; categorie?: string; version?: string } }>('/api/mercuriale/consulter', async (req, reply) => {
     const epicentre = String(req.query.epicentre ?? '').trim();
     const annee = Number(req.query.annee);
     if (!epicentre || !Number.isInteger(annee)) return reply.code(400).send({ erreur: 'Paramètres epicentre et annee obligatoires.' });
-    return consulterMercuriale(epicentre, annee, String(req.query.q ?? ''), String(req.query.categorie ?? ''));
+    // Historique · ?version=ID pour consulter une version précise (sinon la plus récente de l'année)
+    const version = Number(req.query.version);
+    return consulterMercuriale(epicentre, annee, String(req.query.q ?? ''), String(req.query.categorie ?? ''), Number.isInteger(version) && version > 0 ? version : undefined);
   });
 
   // Partie 13.4 · Aperçu avant import : colonnes reconnues et premières lignes, aucun enregistrement

@@ -15,6 +15,7 @@ export interface DonneesFormulaire {
     raisonSociale: string; adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null;
     anneeEnregistrement?: number | null; categorie?: string | null; promoteurNom?: string | null; promoteurSexe?: string | null;
     signataireNom?: string | null; qualiteSignataire: string | null; statutJeunePme?: boolean;
+    formeJuridique?: string | null; capitalSocial?: string | null; numeroCnss?: string | null; telephone2?: string | null; siteWeb?: string | null; domainesActivite?: string | null; boitePostale?: string | null;
   };
   marche: { numeroDao: string; objetMarche: string; autoriteContractante: string; lot: string | null; nomPrm: string | null };
   lieu: string;
@@ -72,7 +73,8 @@ export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire)
         ['2. En cas de groupement, noms de tous les membres', 'Néant'],
         ['3. Pays où le Soumissionnaire est légalement enregistré', `Burkina Faso${e.rccm ? `, RCCM N°${e.rccm}` : ''}`],
         ['4. Année d’enregistrement du Soumissionnaire', ou(e.anneeEnregistrement ? String(e.anneeEnregistrement) : null)],
-        ['5. Adresse officielle du Soumissionnaire', [e.adresse, e.telephone ? `Tél : ${e.telephone}` : null].filter(Boolean).join(' · ') || '·'],
+        // Fiche entreprise · boîte postale et second téléphone s'ils sont renseignés
+        ['5. Adresse officielle du Soumissionnaire', [e.adresse, e.boitePostale, e.telephone ? `Tél : ${[e.telephone, e.telephone2].filter((x) => x?.trim()).join(' / ')}` : null].filter(Boolean).join(' · ') || '·'],
         ['6. Représentant dûment habilité', [ou(e.signataireNom), e.telephone ? `Tél : ${e.telephone}` : null, e.email ? `E-mail : ${e.email}` : null].filter(Boolean).join(' · ')],
         ['7. Catégorie de l’entreprise', ou(e.categorie, e.statutJeunePme ? 'Jeune PME' : '·')],
         ['8. Promoteur et directeur de l’entreprise', [ou(e.promoteurNom), e.promoteurSexe ? `Sexe : ${e.promoteurSexe}` : null].filter(Boolean).join(' · ')],

@@ -7,6 +7,7 @@ import type { EntrepriseDetail } from '@domain/entities';
 import { construireLettrePartie5, preparerLettrePartie5 } from '@domain/utils/lettrePartie5';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { uneLigne } from '@domain/utils/texte';
+import { LettreConformeDao } from '@frontend/features/lettres/LettreConformeDao';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { Aide, Explication } from '@frontend/components/Aide';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
@@ -82,6 +83,8 @@ export function LettreMarchePage({ donneesInitiales }: Props) {
         Les informations de l’entreprise et du marché sont reprises automatiquement. Saisissez seulement la validité de
         l’offre, le signataire et la ville : l’aperçu à droite se met à jour à chaque frappe et le PDF lui sera identique.
       </Explication>
+      {/* Lettre conforme au modèle du DAO (champs entre crochets) : prioritaire sur la lettre standard ci-dessous */}
+      {detail && <LettreConformeDao marcheId={id} numeroDao={detail.marche.numeroDao} />}
       {erreurChargement != null && <ErreurChargement erreur={erreurChargement} />}
       {!detail && erreurChargement == null && <p className="flex items-center gap-2 text-tk-muted"><Loader2 className="h-4 w-4 animate-spin" /> Chargement…</p>}
 

@@ -41,6 +41,14 @@ export interface EntrepriseDetail extends EntrepriseResume {
   /** Procuration · signataire de l'offre autre que le gérant (vide : pas de procuration) */
   mandataireNom?: string | null;
   mandataireQualite?: string | null;
+  /** Fiche entreprise complète : forme juridique, capital, CNSS, 2e téléphone, site web, boîte postale, domaines d'activité */
+  formeJuridique?: string | null;
+  capitalSocial?: string | null;
+  numeroCnss?: string | null;
+  telephone2?: string | null;
+  siteWeb?: string | null;
+  boitePostale?: string | null;
+  domainesActivite?: string | null;
   /** Partie 5 · Logo importé dans « Mon entreprise » (en-tête de la lettre, page de garde) */
   aUnLogo?: boolean;
 }

@@ -1,6 +1,7 @@
 // Partie 8 et 10 · Marchés similaires (références) et matériel de l'entreprise
 
-export interface MarcheSimilaire { id: number; reference: string; objet: string; montant: number; annee: number; client: string }
+/** domaine : code du domaine (DOMAINES), déduit automatiquement de l'objet s'il n'est pas choisi. */
+export interface MarcheSimilaire { id: number; reference: string; objet: string; montant: number; annee: number; client: string; domaine?: string }
 export type DonneesMarcheSimilaire = Omit<MarcheSimilaire, 'id'>;
 
 export function validerMarcheSimilaire(d: Partial<DonneesMarcheSimilaire>, anneeCourante = new Date().getFullYear()): string[] {
@@ -48,3 +49,8 @@ export interface LigneMaterielPropose {
   numero: number; exige: string; quantiteExigee: number;
   materiel: Materiel | null; description: string; quantite: number; ageEtat: string; appartenance: string; manque: boolean;
 }
+
+/** Lot 6 · Fourniture du marché et sa fiche technique (aUneFiche : fichier joint). */
+export interface FicheTechnique { id: number; designation: string; aUneFiche: boolean; nomOrigine: string | null }
+/** Lot 6 · Poste exigé par le DAO et expert affecté (null : poste non pourvu). */
+export interface PosteExige { id: number; poste: string; qualification: string | null; expertId: number | null; expertNom: string | null; expertADiplome: boolean }

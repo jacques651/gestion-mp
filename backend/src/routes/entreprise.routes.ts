@@ -1,4 +1,5 @@
 // Partie 5 du manuel · Paramètres de l'entreprise de l'utilisateur connecté
+import { TYPES_SIGNATURE, cheminSignature, enregistrerSignature, supprimerSignature, type TypeSignature } from '@backend/services/signature.service';
 import type { FastifyInstance } from 'fastify';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import fs from 'node:fs';
@@ -50,6 +51,38 @@ export async function entrepriseRoutes(app: FastifyInstance): Promise<void> {
   });
   app.delete('/api/entreprise/logo', async (req, reply) => {
     supprimerLogo(entrepriseCourante(req));
+    return reply.code(204).send();
+  });
+
+  // Lot 3 · Signature et cachet (PNG ou JPG, 1 Mo maximum), apposés sur le dossier final validé
+  app.post<{ Params: { type: string } }>('/api/entreprise/signature/:type', async (req, reply) => {
+    const type = req.params.type as TypeSignature;
+    if (!TYPES_SIGNATURE.includes(type)) return reply.code(404).send({ erreur: 'Type attendu : signature ou cachet.' });
+    if (!req.isMultipart()) return reply.code(400).send({ erreur: 'Envoyez l’image en multipart/form-data.' });
+    let tampon: Buffer | null = null;
+    try {
+      const partie = await req.file();
+      if (partie) { tampon = await partie.toBuffer(); if (partie.file.truncated) return reply.code(413).send({ erreur: 'Image trop volumineuse (1 Mo maximum).' }); }
+    } catch (e) {
+      if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ erreur: 'Image trop volumineuse (1 Mo maximum).' });
+      return reply.code(400).send({ erreur: 'Envoi interrompu ou invalide.' });
+    }
+    if (!tampon?.length) return reply.code(400).send({ erreur: 'Aucun fichier reçu.' });
+    const probleme = enregistrerSignature(entrepriseCourante(req), type, tampon);
+    if (probleme) return reply.code(probleme.includes('volumineuse') ? 413 : 415).send({ erreur: probleme });
+    return reply.code(201).send({ signature: !!cheminSignature(entrepriseCourante(req), 'signature'), cachet: !!cheminSignature(entrepriseCourante(req), 'cachet') });
+  });
+  app.get('/api/entreprise/signature', async (req) => ({ signature: !!cheminSignature(entrepriseCourante(req), 'signature'), cachet: !!cheminSignature(entrepriseCourante(req), 'cachet') }));
+  app.get<{ Params: { type: string } }>('/api/entreprise/signature/:type', async (req, reply) => {
+    const type = req.params.type as TypeSignature;
+    const f = TYPES_SIGNATURE.includes(type) ? cheminSignature(entrepriseCourante(req), type) : null;
+    if (!f) return reply.code(404).send({ erreur: 'Aucune image.' });
+    return reply.header('Content-Type', f.endsWith('.png') ? 'image/png' : 'image/jpeg').header('Cache-Control', 'no-store').send(fs.readFileSync(f));
+  });
+  app.delete<{ Params: { type: string } }>('/api/entreprise/signature/:type', async (req, reply) => {
+    const type = req.params.type as TypeSignature;
+    if (!TYPES_SIGNATURE.includes(type)) return reply.code(404).send({ erreur: 'Type attendu : signature ou cachet.' });
+    supprimerSignature(entrepriseCourante(req), type);
     return reply.code(204).send();
   });
 }

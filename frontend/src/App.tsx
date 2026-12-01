@@ -1,6 +1,7 @@
 // Partie 20.5 / 25 · Routes de l'application
 // Flux : / → /login → (connexion) → /dashboard ; la licence se gère sur /licence, après connexion.
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@frontend/components/Layout/Sidebar';
 import { TopBar } from '@frontend/components/Layout/TopBar';
 import { PrivateRoute } from '@frontend/components/Auth/PrivateRoute';
@@ -21,6 +22,11 @@ import { PiecesSecopPage } from '@frontend/features/secop/PiecesSecopPage';
 import { MarchesPage } from '@frontend/features/marches/MarchesPage';
 import { MarchesSimilairesPage } from '@frontend/features/references/MarchesSimilairesPage';
 import { MaterielPage } from '@frontend/features/references/MaterielPage';
+import { EquipeValidationPage } from '@frontend/features/validation/EquipeValidationPage';
+import { FichiersImportesPage } from '@frontend/features/dossiers/FichiersImportesPage';
+import { FicheEntreprisePage, verifierFicheAOuverture } from '@frontend/features/parametres/FicheEntreprisePage';
+import { LaboratoirePrixPage } from '@frontend/features/offres/LaboratoirePrixPage';
+import { NouveauProjetPage } from '@frontend/features/offres/NouveauProjetPage';
 import { CreateMarchePage } from '@frontend/features/offres/CreateMarchePage';
 import { ImportDaoPage } from '@frontend/features/offres/ImportDaoPage';
 import { MarcheDetailPage } from '@frontend/features/offres/MarcheDetailPage';
@@ -44,6 +50,10 @@ const TITRES: Record<string, string> = {
   '/marches-similaires': 'Marchés similaires',
   '/materiel': 'Matériel',
   '/marches/nouveau': 'Nouveau marché',
+  '/projets/nouveau': 'Créer un nouveau projet',
+  '/bienvenue': 'Fiche de l’entreprise',
+  '/fichiers-importes': 'Fichiers importés',
+  '/parametres/validation': 'Équipe et validation',
   '/marches/importer': 'Importer un DAO',
   '/parametres/entreprise': 'Mon entreprise',
   '/simulateur-debourse': 'Simulateur de déboursé sec',
@@ -53,12 +63,15 @@ const TITRES: Record<string, string> = {
 /** Mise en page de l'application connectée (menu latéral + barre supérieure). */
 function Coquille() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // Fiche entreprise · à l'ouverture, assistant proposé tant que la fiche est incomplète
+  useEffect(() => { void verifierFicheAOuverture(pathname).then((c) => { if (c) navigate(c); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Partie 20.5 · Menu en colonne à partir de 900 px, bandeau au-dessus en dessous
   return (
     <div className="flex min-h-screen flex-col bg-tk-dark min-[900px]:flex-row">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar titre={TITRES[pathname] ?? (pathname.endsWith('/groupement/nouveau') ? 'Groupement d’entreprises' : pathname.endsWith('/lettre') ? 'Lettre de soumission' : pathname.startsWith('/marches/') ? 'Détail du marché' : 'GESTION_MP')} />
+        <TopBar titre={TITRES[pathname] ?? (pathname.endsWith('/groupement/nouveau') ? 'Groupement d’entreprises' : pathname.endsWith('/lettre') ? 'Lettre de soumission' : pathname.endsWith('/prix') ? 'Laboratoire de prix' : pathname.startsWith('/marches/') ? 'Détail du marché' : 'GESTION_MP')} />
         <main className="flex-1 p-4 sm:p-6">
           <Routes>
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -76,9 +89,14 @@ function Coquille() {
             <Route path="/marches-similaires" element={<MarchesSimilairesPage />} />
             <Route path="/materiel" element={<MaterielPage />} />
             <Route path="/marches/nouveau" element={<CreateMarchePage />} />
+            <Route path="/projets/nouveau" element={<NouveauProjetPage />} />
+            <Route path="/bienvenue" element={<FicheEntreprisePage />} />
+            <Route path="/fichiers-importes" element={<FichiersImportesPage />} />
+            <Route path="/parametres/validation" element={<EquipeValidationPage />} />
             <Route path="/marches/importer" element={<ImportDaoPage />} />
             <Route path="/marches/:id" element={<MarcheDetailPage />} />
             <Route path="/marches/:id/lettre" element={<LettreMarchePage />} />
+            <Route path="/marches/:id/prix" element={<LaboratoirePrixPage />} />
             <Route path="/marches/:id/groupement/nouveau" element={<CreateGroupementPage />} />
             <Route path="/simulateur-debourse" element={<SimulateurDeboursePage />} />
             <Route path="/parametres/entreprise" element={<EntreprisePage />} />

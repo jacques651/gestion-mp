@@ -1,11 +1,12 @@
 // Partie 19.3 · Création d'un marché (soumission), puis redirection vers la saisie des lignes
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { EPICENTRES } from '@domain/entities';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { creerMarche } from '@frontend/features/marches/marches.api';
-import { ChampsProjet, PROJET_VIDE, versApiProjet } from '@frontend/features/offres/ChampsProjet';
+import { joindreDao } from '@frontend/features/dossiers/archives.api';
+import { ChampDao, ChampsProjet, lireProjetAdresse, versApiProjet } from '@frontend/features/offres/ChampsProjet';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -17,7 +18,10 @@ export function CreateMarchePage() {
     epicentreExecution: EPICENTRES[0] as string, montantCautionExige: '', nomPrm: '',
   });
   // Projet · type de procédure et nature du marché
-  const [projet, setProjet] = useState(PROJET_VIDE);
+  const [adresse] = useSearchParams();
+  const [projet, setProjet] = useState(() => lireProjetAdresse(adresse));
+  // Dossier · le DAO est obligatoire (chaque dossier repose sur son DAO)
+  const [dao, setDao] = useState<File | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const maj = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -29,6 +33,7 @@ export function CreateMarchePage() {
     if (f.dateLimite && f.dateLimite < aujourdhui()) return setErreur('La date limite de dépôt doit être aujourd’hui ou plus tard.');
     const caution = Number(f.montantCautionExige);
     if (!(caution > 0)) return setErreur('Le montant de la caution doit être positif.');
+    if (!dao) return setErreur('Joignez le DAO du dossier : sans DAO, pas de dossier.');
     setEnCours(true);
     try {
       const m = await creerMarche({
@@ -36,6 +41,7 @@ export function CreateMarchePage() {
         epicentreExecution: f.epicentreExecution, dateLimiteDepot: f.dateLimite ? `${f.dateLimite}T23:59` : null, montantCautionExige: caution,
         nomPrm: f.nomPrm, ...versApiProjet(projet),
       });
+      await joindreDao(m.id, dao);
       navigate(`/marches/${m.id}`);
     } catch (err) {
       setErreur((err as Error).message);
@@ -51,6 +57,7 @@ export function CreateMarchePage() {
         icone={<PlusCircle className="h-5 w-5" />} />
       <form onSubmit={soumettre} className="grid w-full grid-cols-1 gap-6 rounded-xl border border-tk-border bg-tk-card p-6 md:grid-cols-2">
         <ChampsProjet valeurs={projet} onChange={setProjet} className="md:col-span-2" />
+        <ChampDao fichier={dao} onChange={setDao} className="md:col-span-2" />
         <label className="text-sm text-tk-muted md:col-span-2">Titre (objet du marché)
           {/* Partie 19.3 · Objet souvent long : zone de texte sur plusieurs lignes */}
           <textarea required rows={3} className={`${champ} mt-1 resize-y`} placeholder="Fourniture de matériel informatique" value={f.objetMarche} onChange={maj('objetMarche')} />

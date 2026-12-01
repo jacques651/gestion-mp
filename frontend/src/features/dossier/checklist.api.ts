@@ -8,6 +8,10 @@ export const getCompletudes = () => fetch('/api/dossiers/completude').then((r) =
 export const marquerPiece = (marcheId: number, code: string, statut: 'NEANT' | 'NON_EXIGEE') =>
   fetch(`/api/marches/${marcheId}/checklist/${code}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut }) })
     .then((r) => lireJson<ChecklistDossier>(r));
+/** Lot 6 · Passer outre une pièce incomplète (motif obligatoire ; l'avertissement reste affiché). */
+export const passerOutre = (marcheId: number, code: string, motif: string) =>
+  fetch(`/api/marches/${marcheId}/checklist/${code}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut: 'DEROGATION', motif }) })
+    .then((r) => lireJson<ChecklistDossier>(r));
 export const annulerPiece = (marcheId: number, code: string) =>
   fetch(`/api/marches/${marcheId}/checklist/${code}`, { method: 'DELETE' }).then((r) => lireJson<ChecklistDossier>(r));
 export function joindrePiece(marcheId: number, code: string, fichier: File, dateExpiration?: string): Promise<ChecklistDossier> {

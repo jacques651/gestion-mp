@@ -1,4 +1,5 @@
 // Partie 19.3 — Lignes de l'offre financière d'un marché, contrôlées par la mercuriale
+import { conditionEnVigueur } from '@backend/services/mercuriale.service';
 import { and, asc, count, desc, eq, ilike } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { lignesOffreFinanciere, marches, mercurialePrix, type MercurialePrix } from '@backend/db/schema';
@@ -20,39 +21,44 @@ export async function marcheDeLEntreprise(marcheId: number, entrepriseId: number
   return m ?? null;
 }
 
-/** Articles de la mercuriale d'un épicentre (version la plus récente de chaque code). */
-export async function listerArticles(epicentre: string): Promise<ArticleMercuriale[]> {
-  const lignes = await db.select().from(mercurialePrix)
-    .where(eq(mercurialePrix.epicentre, epicentre.toUpperCase()))
-    .orderBy(asc(mercurialePrix.codeArticle), desc(mercurialePrix.anneeVersion));
-  const vus = new Set<string>();
-  return lignes.filter((l) => !vus.has(l.codeArticle) && vus.add(l.codeArticle)).map(versArticle);
+/** Condition SQL : articles de la version qui guide le dossier, sinon ceux en vigueur de l'épicentre. */
+async function conditionMercuriale(epicentre: string, marcheId?: number) {
+  if (marcheId) {
+    const [m] = await db.select({ v: marches.mercurialeVersionId }).from(marches).where(eq(marches.id, marcheId));
+    if (m?.v) return eq(mercurialePrix.versionId, m.v);
+  }
+  return conditionEnVigueur(epicentre);
+}
+
+/** Articles de la mercuriale d'un dossier (sa version guide) ou, sans dossier, celle EN VIGUEUR de l'épicentre. */
+export async function listerArticles(epicentre: string, marcheId?: number): Promise<ArticleMercuriale[]> {
+  return (await db.select().from(mercurialePrix).where(await conditionMercuriale(epicentre, marcheId)).orderBy(asc(mercurialePrix.codeArticle))).map(versArticle);
 }
 
 /**
  * Recherche de l'article : 1) identifiant choisi dans la liste, 2) code article, 3) désignation exacte
  * (insensible à la casse), toujours dans l'épicentre d'exécution du marché, version la plus récente.
  */
-async function trouverArticle(d: Partial<NouvelleLigneData>, epicentre: string): Promise<ArticleMercuriale | undefined> {
+async function trouverArticle(d: Partial<NouvelleLigneData>, epicentre: string, marcheId?: number): Promise<ArticleMercuriale | undefined> {
   const base = () => db.select().from(mercurialePrix);
+  // Dossier · la mercuriale qui guide ce dossier ; à défaut, celle en vigueur de l'épicentre
+  const v = await conditionMercuriale(epicentre, marcheId);
   let ligne: MercurialePrix | undefined;
   if (d.mercurialeArticleId) {
-    [ligne] = await base().where(and(eq(mercurialePrix.id, d.mercurialeArticleId), eq(mercurialePrix.epicentre, epicentre)));
+    [ligne] = await base().where(and(eq(mercurialePrix.id, d.mercurialeArticleId), v));
   } else if (d.codeArticle?.trim()) {
-    [ligne] = await base().where(and(eq(mercurialePrix.codeArticle, d.codeArticle.trim()), eq(mercurialePrix.epicentre, epicentre)))
-      .orderBy(desc(mercurialePrix.anneeVersion)).limit(1);
+    [ligne] = await base().where(and(eq(mercurialePrix.codeArticle, d.codeArticle.trim()), v)).limit(1);
   } else if (d.designation?.trim()) {
-    [ligne] = await base().where(and(ilike(mercurialePrix.designation, d.designation.trim()), eq(mercurialePrix.epicentre, epicentre)))
-      .orderBy(desc(mercurialePrix.anneeVersion)).limit(1);
+    [ligne] = await base().where(and(ilike(mercurialePrix.designation, d.designation.trim()), v)).limit(1);
   }
   return ligne ? versArticle(ligne) : undefined;
 }
 
 /** Vérification sans enregistrement (retour en temps réel pendant la saisie). */
 export async function verifierLigne(
-  d: Partial<NouvelleLigneData>, epicentre: string
+  d: Partial<NouvelleLigneData>, epicentre: string, marcheId?: number
 ): Promise<ResultatVerificationPrix & { article: ArticleMercuriale | null }> {
-  const article = await trouverArticle(d, epicentre);
+  const article = await trouverArticle(d, epicentre, marcheId);
   return { ...verifierPrixMercuriale(Number(d.prixUnitaireHT), article), article: article ?? null };
 }
 
@@ -90,7 +96,7 @@ export function validerLigne(d: Partial<NouvelleLigneData>): string[] {
 /** Ajout d'une ligne : le statut mercuriale est calculé côté serveur et enregistré. */
 // Partie 6 · utiliserMercuriale = false : prix libre, aucun rapprochement ni alerte (statut CONFORME)
 export async function ajouterLigne(marcheId: number, epicentre: string, d: NouvelleLigneData, utiliserMercuriale = true): Promise<LigneOffreVue> {
-  const article = utiliserMercuriale ? await trouverArticle(d, epicentre) : undefined;
+  const article = utiliserMercuriale ? await trouverArticle(d, epicentre, marcheId) : undefined;
   // Prix encore non saisi (0) : aucun contrôle mercuriale tant que la ligne n'est pas chiffrée
   const statut = utiliserMercuriale && d.prixUnitaireHT > 0 ? verifierPrixMercuriale(d.prixUnitaireHT, article).statut : 'CONFORME';
   const [{ total }] = await db.select({ total: count() }).from(lignesOffreFinanciere).where(eq(lignesOffreFinanciere.marcheId, marcheId));

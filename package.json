@@ -20,6 +20,7 @@
     "start": "npm run start -w backend",
     "licence:init": "node scripts/licence/init-fournisseur.mjs",
     "licence:generer": "node scripts/licence/generer-licence.mjs",
+    "licence:chiffrer": "node scripts/licence/chiffrer-cle.mjs",
     "seed:mercuriale": "npm run seed:mercuriale -w backend",
     "seed:demo": "npm run seed:demo -w backend",
     "nettoyer:donnees": "npm run nettoyer:donnees -w backend",

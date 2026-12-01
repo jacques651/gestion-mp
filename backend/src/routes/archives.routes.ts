@@ -7,6 +7,7 @@ import { marches } from '@backend/db/schema';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import { marcheDeLEntreprise } from '@backend/services/lignes.service';
 import { archiverDossier, fichierArchive, listerArchives, supprimerArchive } from '@backend/services/archives.service';
+import { enregistrerDaoImporte } from '@backend/services/historique-fichiers.service';
 import { cheminFichier, enregistrerFichier, lireEnvoi, supprimerFichier, TYPES_MIME, typeFichier } from '@backend/services/fichiers.service';
 
 const TAILLE_MAX_DAO = 20 * 1024 * 1024;
@@ -49,8 +50,8 @@ export async function archivesRoutes(app: FastifyInstance): Promise<void> {
     if (!envoi.tampon) return reply.code(400).send({ erreur: 'Aucun fichier reçu.' });
     const r = enregistrerFichier(entrepriseId, 'dao', envoi.tampon, { tailleMax: TAILLE_MAX_DAO, docx: true });
     if ('erreur' in r) return reply.code(422).send({ erreur: r.erreur });
-    const [ancien] = await db.select({ f: marches.daoFichier }).from(marches).where(eq(marches.id, m.id));
-    if (ancien?.f) supprimerFichier(entrepriseId, ancien.f);
+    // Historique des fichiers : l'ancien DAO n'est plus supprimé, il reste dans « Fichiers importés »
+    await enregistrerDaoImporte(entrepriseId, r.nom, envoi.nomOrigine || 'DAO', null, m.id);
     await db.update(marches).set({ daoFichier: r.nom, daoNomOrigine: envoi.nomOrigine.slice(0, 150) || 'DAO' }).where(and(eq(marches.id, m.id), eq(marches.entrepriseId, entrepriseId)));
     return reply.code(201).send({ daoNomOrigine: envoi.nomOrigine.slice(0, 150) || 'DAO' });
   });

@@ -82,6 +82,11 @@ export function EntreprisePage() {
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageBanner titre="Mon entreprise" description="Ces informations alimentent le papier en-tête et la signature de la lettre de soumission"
         icone={<Building2 className="h-5 w-5" />} />
+      {/* Assistant de la fiche et Lot 4 · équipe et circuit de validation */}
+      <div className="flex flex-wrap gap-4">
+        <a href="/bienvenue" className="text-sm font-semibold text-tk-accent hover:underline">Assistant « Fiche de l’entreprise »</a>
+        <a href="/parametres/validation" className="text-sm font-semibold text-tk-accent hover:underline">Équipe et circuit de validation</a>
+      </div>
 
       {erreurChargement != null && <ErreurChargement erreur={erreurChargement} />}
       {!f && erreurChargement == null && <p className="flex items-center gap-2 text-tk-muted"><Loader2 className="h-4 w-4 animate-spin" /> Chargement…</p>}

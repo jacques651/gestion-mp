@@ -7,7 +7,10 @@ import { verifierDossier, type VerificationDossier } from '@domain/rules/secop.r
 import { listerPieces } from '@backend/services/secop.service';
 import { cheminFichier } from '@backend/services/fichiers.service';
 import { dateReference } from '@domain/utils/texte';
+import { rattacherDao } from '@backend/services/historique-fichiers.service';
+import { versionEnVigueur } from '@backend/services/mercuriale.service';
 import { NATURES_MARCHE, TYPES_PROCEDURE } from '@domain/rules/procedure.rules';
+import { STATUTS_PROJET } from '@domain/rules/tableau-bord.rules';
 
 const colonnes = {
   id: marches.id,
@@ -29,6 +32,8 @@ const colonnes = {
   coefOabHaut: marches.coefOabHaut,
   delaiExecutionJours: marches.delaiExecutionJours,
   typeProcedure: marches.typeProcedure, procedureAutre: marches.procedureAutre, natureMarche: marches.natureMarche,
+  dateDemarrage: marches.dateDemarrage,
+  mercurialeVersionId: marches.mercurialeVersionId,
   daoNomOrigine: marches.daoNomOrigine,
 };
 
@@ -116,11 +121,16 @@ export async function creerMarche(d: NouveauMarcheData, entrepriseId: number): P
     daoFichier: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? d.fichierDao : null,
     daoNomOrigine: d.fichierDao && cheminFichier(entrepriseId, d.fichierDao) ? (d.nomFichierDao?.slice(0, 150) || 'DAO') : null,
     ...champsProjet(d),
+    // Dossier · la mercuriale en vigueur à la création sert de guide à ce dossier
+    mercurialeVersionId: await versionEnVigueur(d.epicentreExecution.trim().toUpperCase()),
+    modeleLettre: typeof d.modeleLettre === 'string' && d.modeleLettre.trim() ? d.modeleLettre.slice(0, 20000) : null,
     delaiExecutionJours: Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours! > 0 && d.delaiExecutionJours! <= 3650 ? d.delaiExecutionJours : null,
     materielExige: JSON.stringify(Array.isArray(d.materielExige)
       ? d.materielExige.map((e) => ({ designation: String(e?.designation ?? '').trim().slice(0, 255), quantite: Math.max(1, Math.round(Number(e?.quantite) || 1)) })).filter((e) => e.designation).slice(0, 50)
       : []),
   }).returning({ id: marches.id });
+  // Historique des fichiers : le DAO analysé est rattaché au marché créé
+  if (d.fichierDao && cheminFichier(entrepriseId, d.fichierDao)) await rattacherDao(entrepriseId, d.fichierDao, cree.id, d.numeroDao.trim());
   return (await getMarcheById(cree.id, entrepriseId))!.marche;
 }
 
@@ -165,6 +175,8 @@ export function validerParametres(d: ParametresMarcheData): string[] {
     if (v !== undefined && !(typeof v === 'number' && v >= 0.5 && v <= 1.5)) p.push(`${k} doit être compris entre 0,5 et 1,5`);
   }
   p.push(...validerProjet(d));
+  if (d.dateDemarrage != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(d.dateDemarrage))) p.push('date de démarrage au format AAAA-MM-JJ');
+  if (d.statutSoumission !== undefined && !(STATUTS_PROJET as readonly string[]).includes(d.statutSoumission)) p.push('statut du projet inconnu');
   if (d.dateLimiteDepot != null && Number.isNaN(new Date(String(d.dateLimiteDepot)).getTime())) p.push('date limite de dépôt invalide');
   if (d.delaiExecutionJours != null && !(Number.isInteger(d.delaiExecutionJours) && d.delaiExecutionJours > 0 && d.delaiExecutionJours <= 3650)) p.push('délai d’exécution entre 1 et 3650 jours');
   if (typeof d.coefOabBas === 'number' && typeof d.coefOabHaut === 'number' && d.coefOabBas >= d.coefOabHaut) p.push('le coefficient bas doit être inférieur au coefficient haut');
@@ -180,6 +192,8 @@ export async function majParametresMarche(id: number, entrepriseId: number, d: P
   if (d.coefOabHaut !== undefined) maj.coefOabHaut = String(d.coefOabHaut);
   if (d.delaiExecutionJours !== undefined) maj.delaiExecutionJours = d.delaiExecutionJours;
   Object.assign(maj, champsProjet(d));
+  if (d.statutSoumission !== undefined) maj.statutSoumission = d.statutSoumission;
+  if (d.dateDemarrage !== undefined) maj.dateDemarrage = d.dateDemarrage || null;
   if (d.dateLimiteDepot !== undefined) maj.dateLimiteDepot = d.dateLimiteDepot ? new Date(d.dateLimiteDepot) : null;
   if (Object.keys(maj).length) {
     const r = await db.update(marches).set(maj).where(and(eq(marches.id, id), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id });

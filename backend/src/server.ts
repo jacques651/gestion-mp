@@ -19,6 +19,11 @@ import { donneesRequisesRoutes } from '@backend/routes/donnees-requises.routes';
 import { expertsRoutes } from '@backend/routes/experts.routes';
 import { archivesRoutes } from '@backend/routes/archives.routes';
 import { checklistRoutes } from '@backend/routes/checklist.routes';
+import { controlesTechniqueRoutes } from '@backend/routes/controles-technique.routes';
+import { laboratoirePrixRoutes } from '@backend/routes/laboratoire-prix.routes';
+import { historiqueFichiersRoutes } from '@backend/routes/historique-fichiers.routes';
+import { lettreDaoRoutes } from '@backend/routes/lettre-dao.routes';
+import { validationRoutes } from '@backend/routes/validation.routes';
 import { referencesRoutes } from '@backend/routes/references.routes';
 import { pageGardeRoutes } from '@backend/routes/page-garde.routes';
 import { licenceRoutes, exigerLicence } from '@backend/routes/licence.routes';
@@ -91,6 +96,16 @@ await app.register(async (protege) => {
   await protege.register(referencesRoutes);
   // Étape 1 · Checklist du dossier et alertes de complétude
   await protege.register(checklistRoutes);
+  // Lot 6 · Fiches techniques par fourniture et personnel exigé par le DAO
+  await protege.register(controlesTechniqueRoutes);
+  // Lot 7 · Laboratoire de prix
+  await protege.register(laboratoirePrixRoutes);
+  // Historique des fichiers importés (DAO, mercuriales)
+  await protege.register(historiqueFichiersRoutes);
+  // Lettre de soumission conforme au modèle du DAO
+  await protege.register(lettreDaoRoutes);
+  // Lot 4 · Équipe et circuit de validation des dossiers
+  await protege.register(validationRoutes);
   // Archives · Dossiers montés enregistrés et DAO d'origine
   await protege.register(archivesRoutes);
 });

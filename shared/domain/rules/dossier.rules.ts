@@ -3,6 +3,7 @@
 // personnel, matériel, pièces de l'entreprise, pièces externes, offre financière.
 import { LIBELLES_PIECE, TYPES_PIECE, type TypePiece } from '@domain/entities/PieceSecop';
 import { pieceExigee, type ContexteProjet } from '@domain/rules/procedure.rules';
+import { DELAI_COURT_JOURS } from '@domain/utils/planning';
 
 export type PartieDossier = 'GARDE' | 'ADMINISTRATIF' | 'GARANTIE' | 'FORMULAIRES' | 'PERSONNEL' | 'MATERIEL' | 'ENTREPRISE' | 'EXTERNES' | 'FINANCIERE';
 export const LIBELLES_PARTIE: Record<PartieDossier, string> = {
@@ -23,6 +24,8 @@ export interface DefinitionPiece {
 }
 
 export const PIECES_DOSSIER: DefinitionPiece[] = [
+  // Dossier · chaque dossier repose sur SON DAO : sans DAO, pas de dossier
+  { code: 'DAO', partie: 'EXTERNES', libelle: 'DAO du dossier', nature: 'GENEREE' },
   { code: 'GARDE_TECHNIQUE', partie: 'GARDE', libelle: 'Page de garde · offre technique', nature: 'GENEREE', lien: '/page-de-garde' },
   { code: 'GARDE_FINANCIERE', partie: 'GARDE', libelle: 'Page de garde · offre financière', nature: 'GENEREE', lien: '/page-de-garde' },
   ...TYPES_PIECE.map((t) => ({ code: `SECOP_${t}`, partie: 'ADMINISTRATIF' as const, libelle: LIBELLES_PIECE[t], nature: 'GENEREE' as const, lien: '/secop' })),
@@ -47,10 +50,13 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'PLANNING', partie: 'ENTREPRISE', libelle: 'Planning d’exécution', nature: 'GENEREE', remplacable: true },
   { code: 'PROCURATION', partie: 'ENTREPRISE', libelle: 'Procuration écrite du signataire', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
   { code: 'ENGAGEMENT_DEONTOLOGIE', partie: 'ENTREPRISE', libelle: 'Lettre d’engagement et de déontologie', nature: 'GENEREE', remplacable: true, lien: '/parametres/entreprise' },
+  // Dossier DPX · agrément technique, attestations de bonne exécution
+  { code: 'PIECES_TECHNIQUES', partie: 'EXTERNES', libelle: 'Pièces techniques (agrément, attestations de bonne exécution)', nature: 'JOINTE', facultative: true },
   { code: 'CERTIFICAT_VISITE', partie: 'EXTERNES', libelle: 'Certificat de visite de site', nature: 'JOINTE', facultative: true },
   { code: 'RECU_ACHAT', partie: 'EXTERNES', libelle: 'Reçu d’achat du DAO', nature: 'JOINTE' },
   { code: 'PLANS', partie: 'EXTERNES', libelle: 'Plans', nature: 'JOINTE', facultative: true },
-  { code: 'FICHES_TECHNIQUES', partie: 'EXTERNES', libelle: 'Fiches techniques des fournitures', nature: 'JOINTE' },
+  // Lot 6 · Une fiche par fourniture (liste du marché) : contrôlée article par article
+  { code: 'FICHES_TECHNIQUES', partie: 'EXTERNES', libelle: 'Fiches techniques des fournitures', nature: 'GENEREE' },
   { code: 'AUTORISATION_FABRICANT', partie: 'EXTERNES', libelle: 'Autorisation du fabricant', nature: 'JOINTE', facultative: true },
   // Projet · offre financière : détermination des prix, pro forma, bordereaux, liste des fournitures
   { code: 'DETERMINATION_PRIX', partie: 'FINANCIERE', libelle: 'Détermination des prix', nature: 'GENEREE', remplacable: true },
@@ -60,10 +66,11 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'LISTE_FOURNITURES', partie: 'FINANCIERE', libelle: 'Liste des fournitures et calendrier de livraison', nature: 'GENEREE', remplacable: true },
 ];
 
-export type StatutPieceDossier = 'OK' | 'A_COMPLETER' | 'EXPIREE' | 'NEANT' | 'NON_EXIGEE';
+/** DEROGATION : pièce incomplète que l'utilisateur a choisi de passer outre (motif conservé, avertissement maintenu). */
+export type StatutPieceDossier = 'OK' | 'A_COMPLETER' | 'EXPIREE' | 'NEANT' | 'NON_EXIGEE' | 'DEROGATION';
 
 /** Choix de l'utilisateur pour une pièce : fichier joint, « NÉANT », ou pièce non exigée par ce DAO. */
-export interface SaisiePiece { code: string; statut: 'JOINTE' | 'NEANT' | 'NON_EXIGEE'; nomOrigine?: string | null; dateExpiration?: string | null }
+export interface SaisiePiece { code: string; statut: 'JOINTE' | 'NEANT' | 'NON_EXIGEE' | 'DEROGATION'; nomOrigine?: string | null; dateExpiration?: string | null; motif?: string | null }
 
 /** Données nécessaires au calcul (rassemblées par le serveur, isolées par entreprise). */
 export interface EtatDonneesDossier {
@@ -77,10 +84,18 @@ export interface EtatDonneesDossier {
   };
   /** Planning · délai d'exécution du marché (undefined : non suivi) */
   delaiJours?: number | null;
+  /** Dossier · DAO du dossier conservé (undefined : non suivi) */
+  dao?: boolean;
+  /** Planning · date de démarrage (undefined : non suivie) ; exigée pour un délai court */
+  dateDemarrage?: string | null;
   secop: { manquantes: TypePiece[]; expirees: TypePiece[] };
   lignes: { nombre: number; sansPrix: number };
   experts: { nombre: number; sansDiplome: number; alertesNonIgnorees: number };
-  materiel: { exige: number; manques: number; sansJustificatif: number };
+  materiel: { exige: number; manques: number; sansJustificatif: number; manquesNoms?: string[]; sansJustificatifNoms?: string[] };
+  /** Lot 6 · Fiches techniques : nombre de fournitures listées et désignations sans fiche (undefined : non suivi) */
+  fiches?: { articles: number; sansFiche: string[] };
+  /** Lot 6 · Personnel exigé par le DAO : postes non pourvus, experts affectés sans diplôme (undefined ou 0 poste : non suivi) */
+  postes?: { nombre: number; nonPourvus: string[]; sansDiplome: string[] };
   references: number;
   saisies: SaisiePiece[];
   /** Projet · type de procédure, nature et groupement (pièces exigées). Absent : travaux, hors groupement. */
@@ -97,7 +112,7 @@ export interface ElementChecklist {
   remplacable?: boolean;
 }
 
-export interface ChecklistDossier { elements: ElementChecklist[]; pourcentage: number; aCompleter: number; complet: boolean }
+export interface ChecklistDossier { elements: ElementChecklist[]; pourcentage: number; aCompleter: number; complet: boolean; /** Lot 6 · pièces passées outre */ derogations?: number }
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
@@ -107,8 +122,8 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
   const manque = (message: string) => ({ statut: 'A_COMPLETER' as const, message });
   if (code.startsWith('SECOP_')) {
     const t = code.slice(6) as TypePiece;
-    if (e.secop.expirees.includes(t)) return { statut: 'EXPIREE', message: 'Expirée à la date limite de dépôt : à renouveler.' };
-    if (e.secop.manquantes.includes(t)) return manque('Pièce absente du dossier administratif (SECOP).');
+    if (e.secop.expirees.includes(t)) return { statut: 'EXPIREE', message: `Expirée à la date limite de dépôt : ${LIBELLES_PIECE[t]} à renouveler.` };
+    if (e.secop.manquantes.includes(t)) return manque(`Il manque : ${LIBELLES_PIECE[t]} (à ajouter dans le Dossier administratif SECOP).`);
     return ok;
   }
   const champsEntreprise = (champs: (keyof EtatDonneesDossier['entreprise'])[]) => {
@@ -122,24 +137,41 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
     case 'FORM_QUALIFICATION': return champsEntreprise(['qualiteSignataire', 'signataireNom']);
     case 'REFERENCES': return e.references ? ok : manque('Aucun marché similaire saisi.');
     case 'PERSONNEL':
+      // Lot 6 · Postes exigés par le DAO : chacun doit être pourvu
+      if (e.postes?.nombre) return e.postes.nonPourvus.length ? manque(`Poste${e.postes.nonPourvus.length > 1 ? 's' : ''} non pourvu${e.postes.nonPourvus.length > 1 ? 's' : ''} : ${e.postes.nonPourvus.join(', ')}.`) : ok;
       if (!e.experts.nombre) return manque('Aucun expert enregistré.');
       return e.experts.alertesNonIgnorees ? manque(`${pluriel(e.experts.alertesNonIgnorees, 'expert')} avec une année de diplôme à vérifier.`) : ok;
-    case 'DIPLOMES': return !e.experts.nombre ? manque('Aucun expert enregistré.') : e.experts.sansDiplome ? manque(`${pluriel(e.experts.sansDiplome, 'diplôme')} à joindre.`) : ok;
+    case 'DIPLOMES':
+      if (e.postes?.nombre) return e.postes.sansDiplome.length ? manque(`Diplôme manquant : ${e.postes.sansDiplome.join(', ')}.`) : ok;
+      return !e.experts.nombre ? manque('Aucun expert enregistré.') : e.experts.sansDiplome ? manque(`${pluriel(e.experts.sansDiplome, 'diplôme')} à joindre.`) : ok;
     case 'MATERIEL':
       if (!e.materiel.exige) return manque('Liste du matériel exigé par le DAO vide : à vérifier sur le Détail marché.');
-      return e.materiel.manques ? manque(e.materiel.manques > 1 ? `${e.materiel.manques} matériels exigés non couverts par votre parc.` : '1 matériel exigé non couvert par votre parc.') : ok;
-    case 'MATERIEL_JUSTIFICATIFS': return e.materiel.sansJustificatif ? manque(`${pluriel(e.materiel.sansJustificatif, 'matériel')} sans justificatif (facture, carte grise ou mise à disposition).`) : ok;
+      if (!e.materiel.manques) return ok;
+      if (e.materiel.manquesNoms?.length) return manque(`Matériel non couvert par votre parc : ${e.materiel.manquesNoms.join(', ')}.`);
+      return manque(e.materiel.manques > 1 ? `${e.materiel.manques} matériels exigés non couverts par votre parc.` : '1 matériel exigé non couvert par votre parc.');
+    case 'MATERIEL_JUSTIFICATIFS':
+      if (!e.materiel.sansJustificatif) return ok;
+      if (e.materiel.sansJustificatifNoms?.length) return manque(`Justificatif manquant (facture, carte grise ou mise à disposition) : ${e.materiel.sansJustificatifNoms.join(', ')}.`);
+      return manque(`${pluriel(e.materiel.sansJustificatif, 'matériel')} sans justificatif (facture, carte grise ou mise à disposition).`);
+    case 'FICHES_TECHNIQUES':
+      if (!e.fiches) return manque('Pièce à joindre.');
+      if (!e.fiches.articles) return manque('Saisissez la liste des fournitures qui demandent une fiche technique.');
+      return e.fiches.sansFiche.length ? manque(`Fiche technique manquante pour : ${e.fiches.sansFiche.join(', ')}.`) : ok;
     case 'ENGAGEMENT_DEONTOLOGIE': return champsEntreprise(['signataireNom', 'qualiteSignataire']);
     case 'METHODOLOGIE': return e.lignes.nombre ? ok : manque('Aucune ligne dans l’offre financière : les sections suivent les chapitres du DQE.');
     case 'PLANNING':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
-      return e.delaiJours === null ? manque('Délai d’exécution à saisir (paramètres de prix du Détail marché).') : ok;
+      if (e.delaiJours === null) return manque('Délai d’exécution à saisir (paramètres de prix du Détail marché).');
+      // Délai court : sans date de démarrage, on ne sait pas à quelle période correspondent ces jours
+      if (e.dateDemarrage !== undefined && !e.dateDemarrage && (e.delaiJours ?? 0) > 0 && (e.delaiJours ?? 0) <= DELAI_COURT_JOURS) return manque(`Délai court (${e.delaiJours} jours) : saisissez la date de démarrage pour situer la période d’exécution.`);
+      return ok;
     case 'PROCURATION':
       // Le gérant signe lui-même : pas de procuration
       return e.entreprise.mandataireNom === undefined || e.entreprise.mandataireNom?.trim() ? champsEntreprise(['signataireNom']) : { statut: 'NON_EXIGEE', message: '' };
     case 'LETTRE_SOUMISSION':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
       return champsEntreprise(['ifu', 'adresse', 'telephone', 'qualiteSignataire']);
+    case 'DAO': return e.dao === false ? manque('Joignez le DAO de ce dossier (Documents de référence) : sans DAO, pas de dossier.') : ok;
     case 'PRESENTATION': return champsEntreprise(['adresse', 'telephone', 'anneeEnregistrement']);
     case 'LISTE_FOURNITURES':
       if (!e.lignes.nombre) return manque('Aucune ligne dans l’offre financière.');
@@ -155,7 +187,7 @@ function manqueGeneree(code: string, e: EtatDonneesDossier): { statut: StatutPie
 export function evaluerDossier(e: EtatDonneesDossier): ChecklistDossier {
   const saisie = new Map(e.saisies.map((s) => [s.code, s]));
   const contexte: ContexteProjet = e.contexte ?? { procedure: null, nature: 'TRAVAUX', groupement: false };
-  const elements: ElementChecklist[] = PIECES_DOSSIER.map((d) => {
+  const brut: ElementChecklist[] = PIECES_DOSSIER.map((d) => {
     const s = saisie.get(d.code);
     const base = { code: d.code, partie: d.partie, libelle: d.libelle, nature: d.nature, lien: d.lien, facultative: d.facultative, nomOrigine: s?.nomOrigine ?? null };
     // Projet · pièce non exigée pour ce type de procédure ou cette nature de marché
@@ -171,10 +203,17 @@ export function evaluerDossier(e: EtatDonneesDossier): ChecklistDossier {
     }
     return { ...base, statut: 'A_COMPLETER', message: d.nature === 'NEANT' ? 'Joindre le formulaire rempli, ou déclarer « NÉANT ».' : `Pièce à joindre${d.facultative ? ' (ou « non exigée » si le DAO ne la demande pas)' : ''}.` };
   });
+  // Lot 6 · « Passer outre » : la pièce incomplète est acceptée, mais le manque et le motif restent affichés
+  const elements = brut.map((x) => {
+    const s = saisie.get(x.code);
+    if (s?.statut !== 'DEROGATION' || (x.statut !== 'A_COMPLETER' && x.statut !== 'EXPIREE')) return x;
+    return { ...x, statut: 'DEROGATION' as const, message: `Passé outre : ${x.message}${s.motif ? ` Motif : ${s.motif}` : ''}` };
+  });
   const comptees = elements.filter((x) => x.statut !== 'NON_EXIGEE');
-  const enOrdre = comptees.filter((x) => x.statut === 'OK' || x.statut === 'NEANT').length;
+  const enOrdre = comptees.filter((x) => x.statut === 'OK' || x.statut === 'NEANT' || x.statut === 'DEROGATION').length;
   const aCompleter = comptees.length - enOrdre;
-  return { elements, pourcentage: comptees.length ? Math.round((enOrdre / comptees.length) * 100) : 100, aCompleter, complet: aCompleter === 0 };
+  return { elements, pourcentage: comptees.length ? Math.round((enOrdre / comptees.length) * 100) : 100, aCompleter, complet: aCompleter === 0,
+    derogations: elements.filter((x) => x.statut === 'DEROGATION').length };
 }
 
 /** Résumé pour les listes (Soumissions, tableau de bord). */
