@@ -102,8 +102,8 @@ export function FicheEntreprisePage() {
         <div className="rounded-xl border border-tk-border bg-tk-card p-5">
           {etape === ETAPE_VISUEL ? (
             <>
-              <h2 className="text-lg font-semibold">{ETAPE_VISUEL + 1}. Logo, en-tête et fiscalité</h2>
-              <p className="mb-4 text-sm text-tk-muted">Le logo et l’en-tête habillent tous vos documents ; le régime d’imposition décide du calcul HT/TTC.</p>
+              <h2 className="text-lg font-semibold">{ETAPE_VISUEL + 1}. Logo, en-tête, fiscalité et textes types</h2>
+              <p className="mb-4 text-sm text-tk-muted">Le logo et l’en-tête habillent tous vos documents ; le régime d’imposition décide du calcul HT/TTC ; les textes types sont repris dans chaque offre technique.</p>
               <IdentiteVisuelle entreprise={e} onChange={setE} />
             </>
           ) : etape < ETAPE_REFERENCES ? (() => {

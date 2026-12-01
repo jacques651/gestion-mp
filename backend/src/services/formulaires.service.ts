@@ -44,15 +44,20 @@ export async function donneesFormulaires(marcheId: number, entrepriseId: number,
 function dessinerFormulaire(doc: PDFKit.PDFDocument, f: Formulaire, d: DonneesFormulaire) {
   const gauche = doc.page.margins.left;
   const largeur = doc.page.width - gauche - doc.page.margins.right;
-  doc.font('Helvetica').fontSize(10).text(lieuEtDate(d.lieu, d.date), gauche, doc.y, { width: largeur, align: 'right' });
-  doc.moveDown(0.8).font('Helvetica-Bold').fontSize(10).text(referenceDossier(d.marche), gauche, doc.y, { width: largeur });
+  if (!f.sansEnTete) {
+    doc.font('Helvetica').fontSize(10).text(lieuEtDate(d.lieu, d.date), gauche, doc.y, { width: largeur, align: 'right' });
+    doc.moveDown(0.8).font('Helvetica-Bold').fontSize(10).text(referenceDossier(d.marche), gauche, doc.y, { width: largeur });
+  }
   doc.moveDown(1).fontSize(12.5).text(f.titre, gauche, doc.y, { width: largeur, align: 'center', underline: true });
   doc.moveDown(0.8).font('Helvetica').fontSize(10);
   for (const p of f.paragraphes) {
     if (doc.y > doc.page.height - doc.page.margins.bottom - 40) doc.addPage();
-    // Titre de section (« 2. ORGANISATION DU CHANTIER ») : gras
-    const titre = /^\d+\.\s+[A-ZÉÈÊÀÂÔÛÎÇ’' ,]+$/.test(p);
-    doc.font(titre ? 'Helvetica-Bold' : 'Helvetica').text(p, gauche, doc.y, { width: largeur, align: titre ? 'left' : 'justify' }).moveDown(0.5).font('Helvetica');
+    // Titre de section (« 2. ORGANISATION DU CHANTIER », ou ligne « # … » des textes types) : gras ; « - » : puce en retrait
+    const marque = p.startsWith('# ');
+    const titre = marque || /^\d+\.\s+[A-ZÉÈÊÀÂÔÛÎÇ’' ,]+$/.test(p);
+    const puce = /^[-–•➤✓]\s/.test(p);
+    const texte = marque ? p.slice(2) : puce ? `•  ${p.replace(/^[-–•➤✓]\s+/, '')}` : p;
+    doc.font(titre ? 'Helvetica-Bold' : 'Helvetica').text(texte, gauche + (puce ? 18 : 0), doc.y, { width: largeur - (puce ? 18 : 0), align: titre || puce ? 'left' : 'justify' }).moveDown(puce ? 0.25 : 0.5).font('Helvetica');
   }
   if (f.tableau) {
     const t = f.tableau;
@@ -81,9 +86,12 @@ function dessinerFormulaire(doc: PDFKit.PDFDocument, f: Formulaire, d: DonneesFo
     doc.moveDown(0.5).font(titre ? 'Helvetica-Bold' : 'Helvetica').text(p, gauche, doc.y, { width: largeur }).font('Helvetica');
   }
   // Bloc de signature, à droite : qualité soulignée, place pour signature et cachet, nom
+  if (f.signataire === false) return;
   if (doc.y > doc.page.height - doc.page.margins.bottom - 110) doc.addPage();
-  doc.moveDown(2).font('Helvetica-Bold').fontSize(10).text(d.entreprise.qualiteSignataire?.trim() || 'Le Soumissionnaire', gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center' });
-  doc.moveDown(3.5).text(d.entreprise.signataireNom?.trim() || '', gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center', underline: true });
+  const sig = f.signataire ?? { qualite: d.entreprise.qualiteSignataire?.trim() || 'Le Soumissionnaire', nom: d.entreprise.signataireNom?.trim() || '' };
+  if (f.sansEnTete) doc.moveDown(1).font('Helvetica').fontSize(10).text(lieuEtDate(d.lieu, d.date), gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center' });
+  doc.moveDown(2).font('Helvetica-Bold').fontSize(10).text(sig.qualite, gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center' });
+  doc.moveDown(3.5).text(sig.nom, gauche + largeur / 2, doc.y, { width: largeur / 2, align: 'center', underline: true });
 }
 
 /** PDF d'un ou plusieurs formulaires (une page par formulaire, papier en-tête sur chaque page). */

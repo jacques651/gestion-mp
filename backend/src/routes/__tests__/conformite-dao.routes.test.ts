@@ -31,6 +31,8 @@ beforeAll(async () => {
   await app.register((await import('@backend/routes/marches.routes')).marchesRoutes);
   await app.register((await import('@backend/routes/modeles-dao.routes')).modelesDaoRoutes);
   await app.register((await import('@backend/routes/experts.routes')).expertsRoutes);
+  await app.register((await import('@backend/routes/entreprise.routes')).entrepriseRoutes);
+  await app.register((await import('@backend/routes/references.routes')).referencesRoutes);
   await app.ready();
   marcheId = (await app.inject({ method: 'POST', url: '/api/marches', payload: { numeroDao: 'DPX N°2026-003/RKLS', autoriteContractante: 'Commune de Boussouma', objetMarche: 'Travaux de construction',
     lot: 'Lot 1 : Zanzi', epicentreExecution: 'OUAGADOUGOU', dateLimiteDepot: `${new Date().getFullYear() + 1}-01-15T09:00`, montantCautionExige: 800000, utiliserMercuriale: false } })).json().id;
@@ -72,5 +74,21 @@ describe('Conformité au DAO', () => {
     const t = await assemblerDossier(marcheId, a, 'TECHNIQUE', 'ORIGINAL', { utilisateurId: 1 });
     const s = t.ok ? t.sections : [];
     expect(s.findIndex((x) => x.startsWith('PLANNING'))).toBeLessThan(s.findIndex((x) => x.startsWith('REÇU')));
+  });
+  it('dossier modèle : textes types modifiables, ESSS et organisation, attestations du personnel et mise à disposition', async () => {
+    const tt = (await app.inject({ method: 'GET', url: '/api/entreprise/textes-types' })).json();
+    expect(tt.ESSS).toContain('Politique environnementale');
+    expect((await app.inject({ method: 'PUT', url: '/api/entreprise/textes-types', payload: { ORGANISATION: '# 1. ÉQUIPE\nTexte de AGRIDI pour {OBJET}' } })).json().ORGANISATION).toContain('Texte de AGRIDI');
+    expect((await app.inject({ method: 'GET', url: '/api/entreprise/textes-types', headers: en(b) })).json().ORGANISATION).not.toContain('AGRIDI');
+    expect((await app.inject({ method: 'PUT', url: '/api/entreprise/textes-types', payload: {} })).statusCode).toBe(400);
+    const mat = await app.inject({ method: 'POST', url: '/api/materiels', payload: { designation: 'Camion citerne', quantite: 1, etat: 'Bon', appartenance: 'MISE_A_DISPOSITION', immatriculation: '11 MH 1176', marque: 'Renault', proprietaireNom: 'OUEDRAOGO Boukary' } });
+    expect(mat.json()).toMatchObject({ marque: 'Renault', proprietaireNom: 'OUEDRAOGO Boukary' });
+    await app.inject({ method: 'PUT', url: `/api/marches/${marcheId}/conformite-dao/ordre`, payload: { technique: [], financiere: [] } });
+    const { assemblerDossier } = await import('@backend/services/assemblage.service');
+    const t = await assemblerDossier(marcheId, a, 'TECHNIQUE', 'ORIGINAL', { utilisateurId: 1 });
+    const s = t.ok ? t.sections : [];
+    expect(s).toEqual(expect.arrayContaining(['ORGANISATION DES TRAVAUX SUR LE SITE', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)']));
+    const pdf = t.ok ? t.pdf.toString('latin1') : '';
+    expect(pdf.length).toBeGreaterThan(1000);
   });
 });

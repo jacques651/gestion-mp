@@ -27,6 +27,8 @@ export interface Justificatif { type: TypeJustificatif; fichier: string; nomOrig
 export interface Materiel {
   id: number; designation: string; quantite: number; annee: number | null; etat: string;
   appartenance: Appartenance; immatriculation: string | null; justificatifs: Justificatif[];
+  /** Dossier modèle · marque, propriétaire et sa qualité (« Gérant de X, 10 BP …, Tél … ») pour l'attestation de mise à disposition */
+  marque?: string | null; proprietaireNom?: string | null; proprietaireQualite?: string | null;
 }
 export type DonneesMateriel = Omit<Materiel, 'id' | 'justificatifs'>;
 
@@ -38,6 +40,10 @@ export function validerMateriel(d: Partial<DonneesMateriel>, anneeCourante = new
   if (d.annee !== undefined && d.annee !== null && (!Number.isInteger(d.annee) || d.annee < 1950 || d.annee > anneeCourante)) p.push(`année entre 1950 et ${anneeCourante}`);
   if (d.appartenance !== undefined && !(APPARTENANCES as readonly string[]).includes(d.appartenance)) p.push('appartenance invalide');
   if (d.etat !== undefined && (typeof d.etat !== 'string' || d.etat.length > 50)) p.push('état (50 caractères maximum)');
+  for (const [k, n] of [['marque', 80], ['proprietaireNom', 150], ['proprietaireQualite', 300]] as const) {
+    const v = d[k];
+    if (v !== undefined && v !== null && (typeof v !== 'string' || v.length > n)) p.push(`${k} (${n} caractères maximum)`);
+  }
   return p;
 }
 

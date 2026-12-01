@@ -15,9 +15,15 @@ import { montantsLettre } from '@domain/utils/lettrePartie5';
 import { listerExperts } from '@backend/services/experts.service';
 import { listerMateriels } from '@backend/services/references.service';
 import { genererAccordGroupement, getGroupementDuMarche } from '@backend/services/groupement.service';
+import { eq } from 'drizzle-orm';
+import { db } from '@backend/db/index';
+import { entreprises } from '@backend/db/schema';
+import { construireTexteType, lireTextesTypes, type CodeTexte } from '@domain/utils/textes-types';
 import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '@backend/services/entete.service';
 
 export const DOCUMENTS_GENERES = ['ENGAGEMENT_DEONTOLOGIE', 'PROCURATION', 'METHODOLOGIE', 'PLANNING',
+  // Dossier modèle · textes types : organisation des travaux sur le site, méthodologie ESSS
+  'ORGANISATION_TRAVAUX', 'METHODOLOGIE_ESSS',
   // Projet · présentation, accord de groupement, détermination des prix, pro forma, liste des fournitures
   'PRESENTATION', 'ACCORD_GROUPEMENT', 'DETERMINATION_PRIX', 'PROFORMA', 'LISTE_FOURNITURES'] as const;
 export type DocumentGenere = (typeof DOCUMENTS_GENERES)[number];
@@ -51,6 +57,12 @@ export async function genererDocumentPdf(marcheId: number, entrepriseId: number,
       : code === 'PROFORMA' ? construireProforma(d, lignes, montantsLettre(lignes.map((l) => l.totalHT), e.regimeImposition, false), `${m.id}/${d.date.slice(0, 4)}`)
         : construireListeFournitures(d, lignes, m.delaiExecutionJours ?? null);
     return rendreFormulaires(entrepriseId, d, [f]);
+  }
+  // Dossier modèle · méthode de réalisation, organisation des travaux et ESSS : textes types de l'entreprise
+  if (code === 'METHODOLOGIE' || code === 'ORGANISATION_TRAVAUX' || code === 'METHODOLOGIE_ESSS') {
+    const textes = lireTextesTypes((await db.select({ t: entreprises.textesTypes }).from(entreprises).where(eq(entreprises.id, entrepriseId)))[0]?.t);
+    const t: CodeTexte = code === 'METHODOLOGIE' ? 'METHODE' : code === 'ORGANISATION_TRAVAUX' ? 'ORGANISATION' : 'ESSS';
+    return rendreFormulaires(entrepriseId, d, [construireTexteType(t, textes[t], d, (await chapitresDuMarche(marcheId)).map((c) => c.titre))]);
   }
   const f = code === 'ENGAGEMENT_DEONTOLOGIE' ? construireEngagement(d)
     : code === 'PROCURATION' ? construireProcuration({ ...d, mandataireNom: e.mandataireNom, mandataireQualite: e.mandataireQualite })

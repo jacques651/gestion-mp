@@ -3,10 +3,27 @@ import { TYPES_SIGNATURE, cheminSignature, enregistrerSignature, supprimerSignat
 import type { FastifyInstance } from 'fastify';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
 import fs from 'node:fs';
+import { eq } from 'drizzle-orm';
+import { db } from '@backend/db/index';
+import { entreprises } from '@backend/db/schema';
+import { CODES_TEXTES, lireTextesTypes, type CodeTexte } from '@domain/utils/textes-types';
 import { ErreurIfuDejaUtilise, getEntreprise, majEntreprise, validerMiseAJour, type MiseAJourEntreprise } from '@backend/services/entreprise.service';
 import { cheminLogo, enregistrerLogo, supprimerLogo, TAILLE_MAX_LOGO } from '@backend/services/logo.service';
 
 export async function entrepriseRoutes(app: FastifyInstance): Promise<void> {
+  // Dossier modèle · textes types de l'entreprise (texte par défaut tant qu'il n'est pas modifié ; vide : retour au défaut)
+  app.get('/api/entreprise/textes-types', async (req) => lireTextesTypes((await db.select({ t: entreprises.textesTypes }).from(entreprises).where(eq(entreprises.id, entrepriseCourante(req))))[0]?.t));
+  app.put<{ Body: Partial<Record<CodeTexte, string>> }>('/api/entreprise/textes-types', async (req, reply) => {
+    const b = req.body ?? {};
+    const propre = Object.fromEntries(CODES_TEXTES.filter((c) => typeof b[c] === 'string').map((c) => [c, b[c]!.slice(0, 60000)]));
+    if (!Object.keys(propre).length) return reply.code(400).send({ erreur: 'Aucun texte.' });
+    const ent = entrepriseCourante(req);
+    const actuel = (await db.select({ t: entreprises.textesTypes }).from(entreprises).where(eq(entreprises.id, ent)))[0]?.t;
+    let v: Record<string, string> = {};
+    try { v = actuel ? JSON.parse(actuel) : {}; } catch { v = {}; }
+    await db.update(entreprises).set({ textesTypes: JSON.stringify({ ...v, ...propre }) }).where(eq(entreprises.id, ent));
+    return lireTextesTypes(JSON.stringify({ ...v, ...propre }));
+  });
   app.get('/api/entreprise', async (req, reply) => {
     const e = await getEntreprise(entrepriseCourante(req));
     return e ?? reply.code(404).send({ erreur: 'Entreprise introuvable.' });

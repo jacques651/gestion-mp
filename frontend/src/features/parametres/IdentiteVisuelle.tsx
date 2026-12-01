@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, ImagePlus, Loader2, Save, Trash2 } from 'lucide-react';
 import type { EntrepriseDetail } from '@domain/entities';
 import { EnteteEntreprise } from '@frontend/features/parametres/EnteteEntreprise';
+import { TextesTypes } from '@frontend/features/parametres/TextesTypes';
 import { envoyerLogo, majEntreprise, supprimerLogo, TAILLE_MAX_LOGO, urlLogo } from '@frontend/features/parametres/entreprise.api';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-tk-text outline-none focus:border-tk-accent';
@@ -84,6 +85,8 @@ export function IdentiteVisuelle({ entreprise, onChange }: { entreprise: Entrepr
         </div>
       </div>
       {erreur && <p className="text-sm text-red-600 dark:text-red-300">{erreur}</p>}
+      {/* Dossier modèle · textes types (méthode, organisation, ESSS) */}
+      <TextesTypes />
     </div>
   );
 }

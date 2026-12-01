@@ -1,6 +1,6 @@
 // Étape 4 · Dossier final assemblé en un seul PDF par offre (technique, financière), dans l'ordre du dossier papier :
 import { detecterProcedure } from '@domain/rules/procedure.rules';
-import { reordonnerSelonDao } from '@domain/utils/modeles-dao';
+import { codeRubrique, reordonnerSelonDao } from '@domain/utils/modeles-dao';
 import { genererCvDaoPdf, ordreDao as lireOrdreDao } from '@backend/services/modeles-dao.service';
 // page de garde (ORIGINAL ou COPIE), sommaire, intercalaires, documents générés et pièces jointes insérées telles quelles.
 // Une pièce manquante est remplacée par une page « PIÈCE À JOINDRE » et listée dans le résultat.
@@ -17,7 +17,8 @@ import { lotCourt, type CodeFormulaire } from '@domain/utils/formulaires';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { genererPageDeGarde } from '@backend/services/page-garde.service';
-import { genererFormulairesPdf } from '@backend/services/formulaires.service';
+import { donneesFormulaires, genererFormulairesPdf, rendreFormulaires } from '@backend/services/formulaires.service';
+import { construireAttestationTravail, construireDeclarationPersonnel, construireDisponibilite, construireMiseADisposition } from '@domain/utils/pieces-personnel';
 import { fichierExpert, genererCvPdf, listerExperts, optionsCvExpert } from '@backend/services/experts.service';
 import { tableauMaterielMarche } from '@backend/services/references.service';
 import { cheminFichier } from '@backend/services/fichiers.service';
@@ -104,17 +105,35 @@ const pageEmplacement = (libelle: string, h: Habillage) => pagePdfkit((doc) => {
   doc.moveDown(0.8).fontSize(9).fillColor('#475569').text('Placez ici le document original (ou sa copie certifiée), puis retirez cette page.', { width: doc.page.width - 160, align: 'center' });
 });
 
-/** Sommaire : titres des sections et page de début. */
-const sommaire = (entrees: { titre: string; page: number }[], h: Habillage) => pagePdfkit((doc) => {
+/** Rubriques administratives (dossier modèle : sommaire en « Pièces administratives » puis « Pièces techniques »). */
+const ADMINISTRATIVES = ['RECU_ACHAT', 'GARANTIE', 'CERTIFICAT_VISITE', 'PROCURATION', 'ACCORD_GROUPEMENT', 'ENGAGEMENT_DEONTOLOGIE', 'PIECES_ADMINISTRATIVES', 'LETTRE_SOUMISSION'];
+
+/** Sommaire : coches et page de début, avec intertitres « Pièces administratives » / « Pièces techniques » (offre technique). */
+const sommaire = (entrees: { titre: string; page: number }[], h: Habillage, grouper: boolean) => pagePdfkit((doc) => {
   habiller(doc, h);
   const largeur = doc.page.width - 100;
-  doc.rect(150, 120, largeur - 200, 40).fill('#1f2937');
-  doc.font('Helvetica-Bold').fontSize(22).fillColor('white').text('SOMMAIRE', 150, 130, { width: largeur - 200, align: 'center' }).fillColor('black');
-  let y = 200;
-  for (const e of entrees) {
-    doc.font('Helvetica-Bold').fontSize(11).text(`- ${e.titre}`, 90, y, { width: largeur - 120, lineBreak: false, continued: false });
-    doc.font('Helvetica').text(`p. ${e.page}`, 90, y, { width: largeur - 80, align: 'right' });
-    y += 26;
+  doc.rect(150, 110, largeur - 200, 40).fill('#1f2937');
+  doc.font('Helvetica-Bold').fontSize(22).fillColor('white').text('SOMMAIRE', 150, 120, { width: largeur - 200, align: 'center' }).fillColor('black');
+  const admin = (t: string) => ADMINISTRATIVES.includes(codeRubrique(t) ?? '');
+  // Ordre du dossier conservé (celui du DAO) : un intertitre à chaque passage administratif ↔ technique
+  const lignes = entrees;
+  let y = 175;
+  let groupe: string | null = null;
+  const pas = lignes.length > 22 ? 17 : 22;
+  for (const e of lignes) {
+    const g = grouper ? (admin(e.titre) ? 'PIÈCES ADMINISTRATIVES' : 'PIÈCES TECHNIQUES') : null;
+    if (g && g !== groupe) {
+      groupe = g;
+      y += 6;
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#0f766e').text(g, 70, y, { width: largeur - 40 }).fillColor('black');
+      y += pas + 2;
+    }
+    if (y > doc.page.height - 90) { doc.addPage(); habiller(doc, h); y = 80; }
+    // Coche dessinée (la police standard n'a pas le caractère ✓)
+    doc.lineWidth(1.4).strokeColor('#0f766e').moveTo(90, y + 5).lineTo(94, y + 9).lineTo(101, y + 1).stroke().strokeColor('black').lineWidth(1);
+    doc.font('Helvetica').fontSize(10.5).text(e.titre, 108, y, { width: largeur - 158, height: 13, ellipsis: true });
+    doc.text(`p. ${e.page}`, 90, y, { width: largeur - 80, align: 'right' });
+    y += pas;
   }
 });
 
@@ -229,10 +248,15 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     }
     return admin;
   };
+  // Dossier modèle · données des attestations (personnel, matériel), lues une fois
+  const donnees = await donneesFormulaires(marcheId, entrepriseId, { lieu: o.lieu, date: o.date });
+  const attestations = async (f: Parameters<typeof rendreFormulaires>[2], signer = false): Promise<Morceau[]> => (donnees ? [{ pdf: await rendreFormulaires(entrepriseId, donnees, f), signer }] : []);
   const materielAffecte = async (): Promise<Morceau[]> => {
     const materiel: Morceau[] = [await formulaires(['MATERIEL'])];
     for (const l of (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes ?? []) {
       if (!l.materiel) continue;
+      // Matériel loué ou mis à disposition : attestation rédigée, à faire signer par le propriétaire
+      if (l.materiel.appartenance !== 'PROPRE' && donnees) materiel.push(...await attestations([construireMiseADisposition(donnees, l.materiel)]));
       if (!l.materiel.justificatifs.length) materiel.push(externe(null, `Justificatif : ${l.materiel.designation}`));
       for (const j of l.materiel.justificatifs) materiel.push(externe(lireFichier(cheminFichier(entrepriseId, j.fichier)), `Justificatif : ${l.materiel.designation}`));
     }
@@ -253,6 +277,11 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
       const cv = lireFichier(cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, 'cv')));
       if (cv && !mode.emplacements) personnel.push(cv);
       personnel.push(externe(lireFichier(cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, 'diplome'))), `Diplôme de ${x.nomComplet}`));
+      // Dossier modèle · attestation de travail (signée par le gérant), déclaration et attestation de disponibilité (signées par l'expert)
+      if (donnees) {
+        personnel.push(...await attestations([construireAttestationTravail(donnees, x)], true));
+        personnel.push(...await attestations([construireDeclarationPersonnel(donnees, x), construireDisponibilite(donnees, x)]));
+      }
     }
     return personnel;
   };
@@ -301,6 +330,9 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     sections.push({ titre: `PERSONNEL AFFECTÉ POUR LES TRAVAUX${suffixe}`, morceaux: await personnelAffecte() });
     if (exigee('MATERIEL')) sections.push({ titre: `MATÉRIEL AFFECTÉ POUR LES TRAVAUX${suffixe}`, morceaux: await materielAffecte() });
     await ajouterDocument('METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION');
+    // Dossier modèle · organisation des travaux sur le site et méthodologie ESSS
+    await ajouterDocument('ORGANISATION_TRAVAUX', 'ORGANISATION DES TRAVAUX SUR LE SITE');
+    await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
     ajouterJointe('PLANS', 'PLANS', 'Plans');
   } else if (offre === 'FINANCIERE' && ordreDpx) {
     const { dqe, bpu } = await bordereaux();
@@ -327,6 +359,8 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     ajouterJointe('AUTORISATION_FABRICANT', 'AUTORISATION DU FABRICANT', 'Autorisation du fabricant');
     await ajouterDocument('PLANNING', `PLANNING D’EXÉCUTION${suffixe}`);
     await ajouterDocument('METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION');
+    await ajouterDocument('ORGANISATION_TRAVAUX', 'ORGANISATION DES TRAVAUX SUR LE SITE');
+    await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
     if (exigee('MATERIEL')) sections.push({ titre: `MATÉRIELS${suffixe}`, morceaux: await materielAffecte() });
     sections.push({ titre: `PERSONNEL${suffixe}`, morceaux: await personnelAffecte() });
     sections.push({ titre: 'MARCHÉS SIMILAIRES', morceaux: [await formulaires(['MARCHES_SIMILAIRES'])] });
@@ -361,9 +395,13 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
   }
   // Pages de début de chaque section : garde (1) + sommaire (1), puis les sections dans l'ordre
   const { pagesParGroupe } = await fusionner(groupes);
-  let page = 3;
-  const entrees = sections.map((s, i) => { const e = { titre: s.titre, page }; page += pagesParGroupe[i]; return e; });
-  const { doc } = await fusionner([[await tamponner(garde, exemplaire), await sommaire(entrees, h)], ...groupes]);
+  // Sommaire sur une ou plusieurs pages : numéros recalculés selon sa longueur réelle
+  const numeroter = (debut: number) => { let page = debut; return sections.map((s, i) => { const e = { titre: s.titre, page }; page += pagesParGroupe[i]; return e; }); };
+  let pagesSommaire = 1;
+  let som = await sommaire(numeroter(3), h, offre === 'TECHNIQUE');
+  const n = (await PdfLib.load(som)).getPageCount();
+  if (n !== pagesSommaire) { pagesSommaire = n; som = await sommaire(numeroter(2 + n), h, offre === 'TECHNIQUE'); }
+  const { doc } = await fusionner([[await tamponner(garde, exemplaire), som], ...groupes]);
   const pdf = Buffer.from(await doc.save());
   return { ok: true, pdf, pages: doc.getPageCount(), manques, sections: sections.map((x) => x.titre), nomFichier: `${offre === 'TECHNIQUE' ? 'Offre_technique' : 'Offre_financiere'}_${exemplaire}_${m.numeroDao.replace(/[^A-Za-z0-9-]+/g, '_')}.pdf` };
 }

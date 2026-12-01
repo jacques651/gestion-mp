@@ -13,7 +13,7 @@ import {
 } from '@frontend/features/references/references.api';
 
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-sm text-tk-text outline-none focus:border-tk-accent';
-const VIDE = { designation: '', quantite: '1', annee: '', etat: 'Bon', appartenance: 'PROPRE' as Appartenance, immatriculation: '' };
+const VIDE = { designation: '', quantite: '1', annee: '', etat: 'Bon', appartenance: 'PROPRE' as Appartenance, immatriculation: '', marque: '', proprietaireNom: '', proprietaireQualite: '' };
 
 export function MaterielPage({ initiaux }: { initiaux?: Materiel[] }) {
   const [liste, setListe] = useState<Materiel[] | null>(initiaux ?? null);
@@ -27,7 +27,8 @@ export function MaterielPage({ initiaux }: { initiaux?: Materiel[] }) {
 
   async function enregistrer(e: FormEvent) {
     e.preventDefault();
-    const d: DonneesMateriel = { designation: f.designation, quantite: Number(f.quantite), annee: f.annee ? Number(f.annee) : null, etat: f.etat, appartenance: f.appartenance, immatriculation: f.immatriculation || null };
+    const d: DonneesMateriel = { designation: f.designation, quantite: Number(f.quantite), annee: f.annee ? Number(f.annee) : null, etat: f.etat, appartenance: f.appartenance, immatriculation: f.immatriculation || null,
+      marque: f.marque || null, proprietaireNom: f.proprietaireNom || null, proprietaireQualite: f.proprietaireQualite || null };
     const p = validerMateriel(d);
     if (p.length) return setErreur(`À corriger : ${p.join(', ')}.`);
     setEnCours(true); setErreur(null);
@@ -38,7 +39,8 @@ export function MaterielPage({ initiaux }: { initiaux?: Materiel[] }) {
   }
   const modifier = (m: Materiel) => {
     setEdition(m.id);
-    setF({ designation: m.designation, quantite: String(m.quantite), annee: m.annee ? String(m.annee) : '', etat: m.etat, appartenance: m.appartenance, immatriculation: m.immatriculation ?? '' });
+    setF({ designation: m.designation, quantite: String(m.quantite), annee: m.annee ? String(m.annee) : '', etat: m.etat, appartenance: m.appartenance, immatriculation: m.immatriculation ?? '',
+      marque: m.marque ?? '', proprietaireNom: m.proprietaireNom ?? '', proprietaireQualite: m.proprietaireQualite ?? '' });
   };
   async function joindre(m: Materiel, type: TypeJustificatif, fichier: File | undefined) {
     if (!fichier) return;
@@ -62,6 +64,12 @@ export function MaterielPage({ initiaux }: { initiaux?: Materiel[] }) {
         <select aria-label="Appartenance" className={`${champ} md:col-span-2`} value={f.appartenance} onChange={(e) => setF({ ...f, appartenance: e.target.value as Appartenance })}>
           {APPARTENANCES.map((a) => <option key={a} value={a}>{LIBELLES_APPARTENANCE[a]}</option>)}
         </select>
+        <input aria-label="Marque" placeholder="Marque (ex. : Renault)" maxLength={80} className={champ} value={f.marque} onChange={(e) => setF({ ...f, marque: e.target.value })} />
+        {/* Dossier modèle · propriétaire du matériel loué ou mis à disposition : il signe l'attestation de mise à disposition */}
+        {f.appartenance !== 'PROPRE' && (<>
+          <input aria-label="Propriétaire" placeholder="Nom du propriétaire (signataire de l’attestation)" maxLength={150} className={`${champ} md:col-span-2`} value={f.proprietaireNom} onChange={(e) => setF({ ...f, proprietaireNom: e.target.value })} />
+          <input aria-label="Qualité du propriétaire" placeholder="Qualité et coordonnées (ex. : Gérant de MAV/BTP, 02 BP 6156 Ouaga 02, Tél …)" maxLength={300} className={`${champ} md:col-span-3`} value={f.proprietaireQualite} onChange={(e) => setF({ ...f, proprietaireQualite: e.target.value })} />
+        </>)}
         <div className="flex gap-2 md:col-span-3">
           <button type="submit" disabled={enCours} className="inline-flex items-center gap-2 rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {enCours ? <Loader2 className="h-4 w-4 animate-spin" /> : edition === null ? <Plus className="h-4 w-4" /> : <Save className="h-4 w-4" />} {edition === null ? 'Ajouter' : 'Enregistrer'}

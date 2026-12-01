@@ -38,6 +38,8 @@ export const entreprises = pgTable('entreprises', {
   siteWeb: varchar('site_web', { length: 150 }),
   boitePostale: varchar('boite_postale', { length: 100 }),
   domainesActivite: varchar('domaines_activite', { length: 400 }),
+  // Dossier modèle · textes types modifiables (JSON : ESSS, ORGANISATION, METHODE)
+  textesTypes: text('textes_types'),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -264,6 +266,10 @@ export const materiels = pgTable('materiels', {
   etat: varchar('etat', { length: 50 }).notNull().default('Bon'),
   appartenance: varchar('appartenance', { length: 30 }).notNull().default('PROPRE'),
   immatriculation: varchar('immatriculation', { length: 50 }),
+  // Dossier modèle · marque, et propriétaire (signataire de l'attestation de mise à disposition)
+  marque: varchar('marque', { length: 80 }),
+  proprietaireNom: varchar('proprietaire_nom', { length: 150 }),
+  proprietaireQualite: varchar('proprietaire_qualite', { length: 300 }),
   justificatifs: text('justificatifs').notNull().default('[]'),
 });
 

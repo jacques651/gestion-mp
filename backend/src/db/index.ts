@@ -303,6 +303,8 @@ const SCHEMA_SQL = `
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS site_web VARCHAR(150);
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS boite_postale VARCHAR(100);
     ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS domaines_activite VARCHAR(400);
+    -- Dossier modèle · textes types (ESSS, organisation, méthode) et propriétaire du matériel loué ou mis à disposition
+    ALTER TABLE entreprises ADD COLUMN IF NOT EXISTS textes_types TEXT;
     -- Planning · date de démarrage (la date de fin se déduit du délai)
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS date_demarrage VARCHAR(10);
     -- Lettre de soumission conforme au DAO : modèle repris du dossier et champs renseignés (JSON)
@@ -444,4 +446,8 @@ const SCHEMA_SQL = `
       immatriculation VARCHAR(50),
       justificatifs TEXT NOT NULL DEFAULT '[]'
     );
+    -- Dossier modèle · marque et propriétaire du matériel loué ou mis à disposition
+    ALTER TABLE materiels ADD COLUMN IF NOT EXISTS marque VARCHAR(80);
+    ALTER TABLE materiels ADD COLUMN IF NOT EXISTS proprietaire_nom VARCHAR(150);
+    ALTER TABLE materiels ADD COLUMN IF NOT EXISTS proprietaire_qualite VARCHAR(300);
 `;

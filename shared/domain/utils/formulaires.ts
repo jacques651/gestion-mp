@@ -35,6 +35,10 @@ export interface Formulaire {
   tableau?: { entetes: string[]; largeurs: number[]; lignes: string[][]; neant?: boolean };
   /** Paragraphes après le tableau */
   suite?: string[];
+  /** Bloc de signature : le gérant par défaut ; une autre personne (expert, propriétaire) ; false : aucun (le texte le porte) */
+  signataire?: { qualite: string; nom: string } | false;
+  /** Sans la ligne « lieu et date » ni la référence du dossier en tête (attestations) */
+  sansEnTete?: boolean;
 }
 
 /** « Lot 1 : Construction… » → « lot 1 » (référence du dossier). */

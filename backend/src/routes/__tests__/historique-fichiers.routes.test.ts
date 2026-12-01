@@ -65,5 +65,13 @@ describe('Historique des DAO', () => {
     expect((await app.inject({ method: 'GET', url: `/api/fichiers-importes/daos/${id}/fichier` })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: `/api/fichiers-importes/daos/${id}/fichier`, headers: en(b) })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/fichiers-importes', headers: en(b) })).json().daos).toHaveLength(0);
+    // Suppression : refusée pour le DAO d'un dossier, possible sinon (ligne et fichier), isolée par entreprise
+    const lie = l.daos.find((d: { nomOrigine: string }) => d.nomOrigine === 'DAO_Kaya.pdf').id;
+    const libre = l.daos.find((d: { id: number }) => d.id !== lie).id;
+    expect((await app.inject({ method: 'DELETE', url: `/api/fichiers-importes/daos/${lie}` })).statusCode).toBe(409);
+    expect((await app.inject({ method: 'DELETE', url: `/api/fichiers-importes/daos/${libre}`, headers: en(b) })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `/api/fichiers-importes/daos/${libre}` })).statusCode).toBe(204);
+    const apres = (await app.inject({ method: 'GET', url: '/api/fichiers-importes' })).json().daos;
+    expect(apres.map((d: { id: number }) => d.id)).toEqual([lie]);
   });
 });

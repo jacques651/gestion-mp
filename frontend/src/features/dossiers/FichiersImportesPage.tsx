@@ -1,8 +1,8 @@
 // Historique des fichiers importés : toutes les mercuriales (une version par import, la plus récente en vigueur)
-// et tous les DAO importés (même sans marché créé). Rien n'est supprimé : chaque fichier reste téléchargeable.
+// et tous les DAO importés (même sans marché créé). Un DAO qui ne sert à aucun dossier peut être supprimé.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, CheckCircle2, Database, Download, FileText } from 'lucide-react';
+import { Archive, CheckCircle2, Database, Download, FileText, Trash2 } from 'lucide-react';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { lireJson } from '@frontend/lib/http';
 import { telechargerFichier } from '@frontend/lib/telechargement';
@@ -16,13 +16,23 @@ const carte = 'w-full overflow-x-auto rounded-xl border border-tk-border bg-tk-c
 export function FichiersImportesPage() {
   const [donnees, setDonnees] = useState<{ daos: DaoImporte[]; mercuriales: VersionMercuriale[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Suppression d'un DAO de l'historique (refusée par le serveur s'il sert à un dossier)
+  async function supprimer(d: DaoImporte) {
+    if (!window.confirm(`Supprimer définitivement « ${d.nomOrigine} » de l’historique ?`)) return;
+    setErreur(null);
+    try {
+      const r = await fetch(`/api/fichiers-importes/daos/${d.id}`, { method: 'DELETE' });
+      if (!r.ok) await lireJson<never>(r);
+      setDonnees((x) => (x ? { ...x, daos: x.daos.filter((y) => y.id !== d.id) } : x));
+    } catch (e) { setErreur((e as Error).message); }
+  }
   useEffect(() => { fetch('/api/fichiers-importes').then((r) => lireJson<{ daos: DaoImporte[]; mercuriales: VersionMercuriale[] }>(r)).then(setDonnees).catch((e) => setErreur((e as Error).message)); }, []);
   const telecharger = (url: string, nom: string) => void telechargerFichier(url, nom).catch((e) => setErreur((e as Error).message));
   const epicentres = [...new Set((donnees?.mercuriales ?? []).map((v) => v.epicentre))];
 
   return (
     <div className="mx-auto w-full space-y-6">
-      <PageBanner titre="Fichiers importés" description="Historique de toutes les mercuriales et de tous les DAO importés : rien n’est effacé, chaque fichier reste téléchargeable."
+      <PageBanner titre="Fichiers importés" description="Historique de toutes les mercuriales et de tous les DAO importés : chaque fichier reste téléchargeable. Un DAO qui ne sert à aucun dossier peut être supprimé."
         icone={<Archive className="h-5 w-5" />} />
       {erreur && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{erreur}</p>}
 
@@ -67,6 +77,7 @@ export function FichiersImportesPage() {
                   {d.marcheObjet && <span className="block text-xs text-tk-muted line-clamp-1">{d.marcheObjet}</span>}</td>
                 <td className="whitespace-nowrap p-3 text-right">
                   <button type="button" onClick={() => telecharger(`/api/fichiers-importes/daos/${d.id}/fichier`, d.nomOrigine)} className="inline-flex items-center gap-1 text-tk-accent"><Download className="h-4 w-4" /> Télécharger</button>
+                  <button type="button" onClick={() => void supprimer(d)} aria-label={`Supprimer ${d.nomOrigine}`} className="ml-4 inline-flex items-center gap-1 text-tk-muted hover:text-red-500"><Trash2 className="h-4 w-4" /> Supprimer</button>
                 </td>
               </tr>
             ))}

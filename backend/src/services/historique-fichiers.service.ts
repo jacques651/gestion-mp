@@ -1,5 +1,5 @@
 // Historique des fichiers importés : DAO (par entreprise) et mercuriales (référentiel commun).
-// Rien n'est jamais supprimé : chaque fichier reste téléchargeable depuis l'application.
+// Chaque fichier reste téléchargeable ; un DAO peut être supprimé de l'historique s'il ne sert à aucun dossier.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -51,6 +51,22 @@ export async function fichierDao(entrepriseId: number, id: number): Promise<{ ch
   const [d] = await db.select().from(daosImportes).where(and(eq(daosImportes.id, id), eq(daosImportes.entrepriseId, entrepriseId)));
   const c = cheminFichier(entrepriseId, d?.fichier);
   return c ? { chemin: c, nom: d!.nomOrigine } : null;
+}
+
+/**
+ * Supprime un DAO de l'historique (ligne et fichier). Refusé si c'est le DAO d'un dossier :
+ * chaque dossier doit garder le DAO qui a servi à le monter.
+ */
+export async function supprimerDao(entrepriseId: number, id: number): Promise<'OK' | 'INTROUVABLE' | { utilisePar: string }> {
+  const [d] = await db.select().from(daosImportes).where(and(eq(daosImportes.id, id), eq(daosImportes.entrepriseId, entrepriseId)));
+  if (!d) return 'INTROUVABLE';
+  const [m] = await db.select({ num: marches.numeroDao }).from(marches).where(and(eq(marches.entrepriseId, entrepriseId), eq(marches.daoFichier, d.fichier))).limit(1);
+  if (m) return { utilisePar: m.num };
+  await db.delete(daosImportes).where(and(eq(daosImportes.id, id), eq(daosImportes.entrepriseId, entrepriseId)));
+  // Fichier effacé aussi : sinon la reprise des anciens DAO le remettrait dans l'historique
+  const c = cheminFichier(entrepriseId, d.fichier);
+  if (c) fs.rmSync(c, { force: true });
+  return 'OK';
 }
 
 // --- Mercuriales ---

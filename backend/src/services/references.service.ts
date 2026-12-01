@@ -40,10 +40,12 @@ export async function supprimerSimilaire(id: number, entrepriseId: number): Prom
 const versMateriel = (l: typeof materiels.$inferSelect): Materiel => ({
   id: l.id, designation: l.designation, quantite: l.quantite, annee: l.annee, etat: l.etat,
   appartenance: l.appartenance as Appartenance, immatriculation: l.immatriculation, justificatifs: json<Justificatif>(l.justificatifs),
+  marque: l.marque, proprietaireNom: l.proprietaireNom, proprietaireQualite: l.proprietaireQualite,
 });
 const valeursMateriel = (d: DonneesMateriel) => ({
   designation: d.designation.trim(), quantite: d.quantite ?? 1, annee: d.annee ?? null, etat: d.etat?.trim() || 'Bon',
   appartenance: d.appartenance ?? 'PROPRE', immatriculation: d.immatriculation?.trim() || null,
+  marque: d.marque?.trim() || null, proprietaireNom: d.proprietaireNom?.trim() || null, proprietaireQualite: d.proprietaireQualite?.trim() || null,
 });
 
 export async function listerMateriels(entrepriseId: number): Promise<Materiel[]> {
