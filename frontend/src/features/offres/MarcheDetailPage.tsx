@@ -11,6 +11,7 @@ import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { TableauMaterielMarche } from '@frontend/features/references/TableauMaterielMarche';
 import { ArchivesMarche } from '@frontend/features/dossiers/ArchivesMarche';
 import { DossierFinal } from '@frontend/features/dossier/DossierFinal';
+import { ConformiteDao } from '@frontend/features/dossier/ConformiteDao';
 import { FormulairesEntreprise } from '@frontend/features/dossier/FormulairesEntreprise';
 import { majParametresMarche } from '@frontend/features/marches/marches.api';
 import { natureEffective, pieceExigee, type TypeProcedure } from '@domain/rules/procedure.rules';
@@ -453,6 +454,8 @@ export function MarcheDetailPage() {
       {/* Étape 4 · Dossier final assemblé (ORIGINAL et COPIE) */}
       {/* Lot 4 · Validation du dossier (2 ou 3 niveaux) avant le dossier final */}
       <div id="validation" className="scroll-mt-4"><ValidationProjet marcheId={id} /></div>
+      {/* Conformité au DAO · ordre des pièces et CV au modèle du DAO */}
+      <ConformiteDao marcheId={id} />
       <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} sansOffreFinanciere={m.typeProcedure === 'AMI'} />
       {/* Étape 3 · Formulaires de l'entreprise sur papier en-tête */}
       <FormulairesEntreprise marcheId={id} onErreur={setErreur} />

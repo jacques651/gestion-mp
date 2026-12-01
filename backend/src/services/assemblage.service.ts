@@ -1,5 +1,7 @@
 // Étape 4 · Dossier final assemblé en un seul PDF par offre (technique, financière), dans l'ordre du dossier papier :
 import { detecterProcedure } from '@domain/rules/procedure.rules';
+import { reordonnerSelonDao } from '@domain/utils/modeles-dao';
+import { genererCvDaoPdf, ordreDao as lireOrdreDao } from '@backend/services/modeles-dao.service';
 // page de garde (ORIGINAL ou COPIE), sommaire, intercalaires, documents générés et pièces jointes insérées telles quelles.
 // Une pièce manquante est remplacée par une page « PIÈCE À JOINDRE » et listée dans le résultat.
 import { dateReference } from '@domain/utils/texte';
@@ -245,7 +247,9 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     const retenus = postes.length ? [...new Set(postes.map((x) => x.expertId).filter((x): x is number => x !== null))].map((id) => tous.find((x) => x.id === id)!).filter(Boolean) : tous;
     for (const x of postes.filter((p) => !p.expertId)) personnel.push({ manque: `Poste non pourvu : ${x.poste}` });
     for (const x of retenus) {
-      personnel.push({ pdf: await genererCvPdf(x, entreprise.raisonSociale, await optionsCvExpert(x, entreprise)) });
+      // CV au modèle du DAO s'il a été repris, sinon le CV standard « personnel clé »
+      const cvDao = await genererCvDaoPdf(marcheId, entrepriseId, x.id, o.date);
+      personnel.push({ pdf: cvDao ?? await genererCvPdf(x, entreprise.raisonSociale, await optionsCvExpert(x, entreprise)), signer: !!cvDao });
       const cv = lireFichier(cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, 'cv')));
       if (cv && !mode.emplacements) personnel.push(cv);
       personnel.push(externe(lireFichier(cheminFichier(entrepriseId, await fichierExpert(x.id, entrepriseId, 'diplome'))), `Diplôme de ${x.nomComplet}`));
@@ -339,6 +343,11 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     sections.push({ titre: 'BORDEREAU DES PRIX / DEVIS ESTIMATIF', morceaux: [{ pdf: dqe.pdf, signer: true }] });
     await ajouterDocument('LISTE_FOURNITURES', 'LISTE DES FOURNITURES ET CALENDRIER DE LIVRAISON');
   }
+
+  // Ordre établi par le DAO (lu dans le dossier ou ajusté) : les rubriques reconnues prennent cet ordre
+  const ordre = await lireOrdreDao(marcheId, entrepriseId);
+  const tries = reordonnerSelonDao(sections, (x) => x.titre, offre === 'TECHNIQUE' ? ordre.technique : ordre.financiere);
+  sections.splice(0, sections.length, ...tries);
 
   // Page de garde avec mention de l'offre et tampon de l'exemplaire
   const garde = await genererPageDeGarde(marcheId, entrepriseId, offre === 'TECHNIQUE' ? 'OFFRE TECHNIQUE' : 'OFFRE FINANCIÈRE', true);

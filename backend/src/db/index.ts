@@ -310,6 +310,10 @@ const SCHEMA_SQL = `
     -- Dossier · mercuriale qui a servi de guide (version figée à la création, modifiable)
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS mercuriale_version_id INTEGER REFERENCES mercuriale_versions(id);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS lettre_saisie TEXT;
+    -- Conformité au DAO : modèle de CV, CV renseignés par expert (JSON), ordre des pièces (JSON)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS modele_cv TEXT;
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS cv_saisies TEXT;
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS ordre_dao TEXT;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS type_procedure VARCHAR(10);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS procedure_autre VARCHAR(100);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS nature_marche VARCHAR(20);

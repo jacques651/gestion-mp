@@ -68,33 +68,33 @@ export async function definirModele(marcheId: number, entrepriseId: number, mode
     .where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id })).length > 0;
 }
 
-/** Ré-extraction du modèle depuis le DAO conservé du marché (Word, ou PDF natif sans OCR). */
-export async function extraireDepuisDao(marcheId: number, entrepriseId: number): Promise<'OK' | 'SANS_DAO' | 'INTROUVABLE'> {
+/** Texte du DAO conservé du marché (Word, ou PDF natif sans OCR) ; null sans DAO. */
+export async function texteDao(marcheId: number, entrepriseId: number): Promise<string | null> {
   const [m] = await db.select({ f: marches.daoFichier }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
   const chemin = cheminFichier(entrepriseId, m?.f);
-  if (!chemin) return 'SANS_DAO';
+  if (!chemin) return null;
   const tampon = fs.readFileSync(chemin);
-  let texte = '';
-  if (tampon.subarray(0, 2).toString() === 'PK') texte = (await extraireDaoDocx(tampon)).texteComplet;
-  else {
-    const tmp = path.join(os.tmpdir(), `gmp-lettre-${crypto.randomUUID()}.pdf`);
-    fs.writeFileSync(tmp, tampon, { mode: 0o600 });
-    try { texte = (await extraireDaoNatif(tmp, { ocr: false })).texteComplet; } finally { fs.rmSync(tmp, { force: true }); }
-  }
+  if (tampon.subarray(0, 2).toString() === 'PK') return (await extraireDaoDocx(tampon)).texteComplet;
+  const tmp = path.join(os.tmpdir(), `gmp-dao-${crypto.randomUUID()}.pdf`);
+  fs.writeFileSync(tmp, tampon, { mode: 0o600 });
+  try { return (await extraireDaoNatif(tmp, { ocr: false })).texteComplet; } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/** Ré-extraction du modèle depuis le DAO conservé du marché. */
+export async function extraireDepuisDao(marcheId: number, entrepriseId: number): Promise<'OK' | 'SANS_DAO' | 'INTROUVABLE'> {
+  const texte = await texteDao(marcheId, entrepriseId);
+  if (texte === null) return 'SANS_DAO';
   const modele = extraireModeleLettre(texte);
   if (!modele) return 'INTROUVABLE';
   await definirModele(marcheId, entrepriseId, modele);
   return 'OK';
 }
 
-/** PDF de la lettre conforme au modèle du DAO (null si pas de modèle ou marché inconnu). */
-export async function genererLettreDaoPdf(marcheId: number, entrepriseId: number, date?: string): Promise<Buffer | null> {
-  const l = await getLettreDao(marcheId, entrepriseId, date);
+/** PDF d'un formulaire du DAO rendu (papier en-tête de l'entreprise) : titre centré, paragraphes, champs vides en orange. */
+export async function pdfModeleDao(entrepriseId: number, titreDoc: string, paragraphes: { texte: string; titre: boolean; manquant: boolean }[]): Promise<Buffer | null> {
   const e = await getEntreprise(entrepriseId);
-  if (!l?.modele || !e) return null;
-  const s: SaisieLettreDao = { valeurs: Object.fromEntries(l.champs.map((c) => [c.champ, c.valeur])), exclus: l.paragraphes.filter((p) => p.exclu).map((p) => p.index) };
-  const paragraphes = rendreLettreDao(l.modele, s);
-  const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 70, left: 60, right: 60 }, info: { Title: 'Lettre de soumission', Author: e.raisonSociale } });
+  if (!e) return null;
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 70, left: 60, right: 60 }, info: { Title: titreDoc, Author: e.raisonSociale } });
   const morceaux: Buffer[] = [];
   const fin = new Promise<Buffer>((ok, ko) => { doc.on('data', (c: Buffer) => morceaux.push(c)); doc.on('end', () => ok(Buffer.concat(morceaux))); doc.on('error', ko); });
   const entete = enteteEntreprise(entrepriseId, e.raisonSociale, e.enteteTexte);
@@ -112,4 +112,12 @@ export async function genererLettreDaoPdf(marcheId: number, entrepriseId: number
   }
   doc.end();
   return fin;
+}
+
+/** PDF de la lettre conforme au modèle du DAO (null si pas de modèle ou marché inconnu). */
+export async function genererLettreDaoPdf(marcheId: number, entrepriseId: number, date?: string): Promise<Buffer | null> {
+  const l = await getLettreDao(marcheId, entrepriseId, date);
+  if (!l?.modele) return null;
+  const s: SaisieLettreDao = { valeurs: Object.fromEntries(l.champs.map((c) => [c.champ, c.valeur])), exclus: l.paragraphes.filter((p) => p.exclu).map((p) => p.index) };
+  return pdfModeleDao(entrepriseId, 'Lettre de soumission', rendreLettreDao(l.modele, s));
 }

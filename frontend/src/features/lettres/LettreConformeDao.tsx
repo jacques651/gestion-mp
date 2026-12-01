@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardPaste, FileDown, FileSearch, Loader2, RotateCcw, Save } from 'lucide-react';
 import { rendreLettreDao } from '@domain/utils/lettre-modele-dao';
-import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { lireJson } from '@frontend/lib/http';
 import { telechargerFichier } from '@frontend/lib/telechargement';
 
@@ -76,20 +75,17 @@ export function LettreConformeDao({ marcheId, numeroDao }: { marcheId: number; n
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,28rem)_1fr]">
           {/* Champs entre crochets */}
           <div className="space-y-3">
-            <p className="text-xs text-tk-muted">Montant du devis : {formaterMontant(l.montants.totalTTC)} F CFA TTC · {formaterMontant(l.montants.totalHT)} F CFA HT</p>
-            {l.champs.map((c) => (
+            {/* Uniquement les champs entre crochets du modèle (hors signature manuscrite et variantes retirées) */}
+            {l.champs.filter((c) => !/signature\b/i.test(c.champ.replace(/date.*/i, '')) && !l.paragraphes.some((p) => exclus.includes(p.index) && p.texte.includes(`[${c.champ}]`))).map((c) => (
               <label key={c.champ} className="block text-sm text-tk-muted">
                 <span className="text-tk-text">[{c.champ}]</span>
-                {/signature\b/i.test(c.champ.replace(/date.*/i, ''))
-                  ? <span className="mt-1 block text-xs">Signature manuscrite sur la lettre imprimée.</span>
-                  : <textarea rows={c.valeur.length > 60 ? 3 : 1} className={`${champ} mt-1 ${valeurs[c.champ]?.trim() ? '' : 'border-orange-500/60'}`} value={valeurs[c.champ] ?? ''}
-                      onChange={(e) => setValeurs((v) => ({ ...v, [c.champ]: e.target.value }))} />}
-                {c.propose && valeurs[c.champ] !== c.propose && <button type="button" onClick={() => setValeurs((v) => ({ ...v, [c.champ]: c.propose }))} className="mt-0.5 text-xs text-tk-accent underline">Reprendre : {c.propose.slice(0, 60)}{c.propose.length > 60 ? '…' : ''}</button>}
+                <textarea rows={c.valeur.length > 60 ? 3 : 1} className={`${champ} mt-1 ${valeurs[c.champ]?.trim() ? '' : 'border-orange-500/60'}`} value={valeurs[c.champ] ?? ''}
+                  onChange={(e) => setValeurs((v) => ({ ...v, [c.champ]: e.target.value }))} />
               </label>
             ))}
             {l.paragraphes.some((p) => p.optionnel) && (
               <div className="rounded-lg border border-tk-border p-3 text-sm">
-                <p className="mb-1 font-semibold">Variantes du modèle</p>
+                <p className="mb-1 font-semibold">Variantes entre crochets « [Ou … » à inclure</p>
                 {l.paragraphes.filter((p) => p.optionnel).map((p) => (
                   <label key={p.index} className="flex items-start gap-2 py-1 text-tk-muted">
                     <input type="checkbox" checked={!exclus.includes(p.index)} onChange={(e) => setExclus((x) => (e.target.checked ? x.filter((i) => i !== p.index) : [...x, p.index]))} />

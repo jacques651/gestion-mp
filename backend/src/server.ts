@@ -23,6 +23,7 @@ import { controlesTechniqueRoutes } from '@backend/routes/controles-technique.ro
 import { laboratoirePrixRoutes } from '@backend/routes/laboratoire-prix.routes';
 import { historiqueFichiersRoutes } from '@backend/routes/historique-fichiers.routes';
 import { lettreDaoRoutes } from '@backend/routes/lettre-dao.routes';
+import { modelesDaoRoutes } from '@backend/routes/modeles-dao.routes';
 import { validationRoutes } from '@backend/routes/validation.routes';
 import { referencesRoutes } from '@backend/routes/references.routes';
 import { pageGardeRoutes } from '@backend/routes/page-garde.routes';
@@ -104,6 +105,7 @@ await app.register(async (protege) => {
   await protege.register(historiqueFichiersRoutes);
   // Lettre de soumission conforme au modèle du DAO
   await protege.register(lettreDaoRoutes);
+  await protege.register(modelesDaoRoutes);
   // Lot 4 · Équipe et circuit de validation des dossiers
   await protege.register(validationRoutes);
   // Archives · Dossiers montés enregistrés et DAO d'origine

@@ -133,6 +133,10 @@ export const marches = pgTable('marches', {
   etatValidation: varchar('etat_validation', { length: 14 }).notNull().default('MONTAGE'),
   niveauValidation: integer('niveau_validation').notNull().default(0),
   lettreSaisie: text('lettre_saisie'),
+  // Conformité au DAO : modèle de CV, CV renseignés par expert (JSON), ordre des pièces de l'offre (JSON)
+  modeleCv: text('modele_cv'),
+  cvSaisies: text('cv_saisies'),
+  ordreDao: text('ordre_dao'),
   procedureAutre: varchar('procedure_autre', { length: 100 }),
   natureMarche: varchar('nature_marche', { length: 20 }),
   // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom
