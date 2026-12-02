@@ -9,7 +9,14 @@ type PE = { Params: { id: string; expertId: string } };
 const introuvable = { erreur: 'Marché ou expert introuvable.' };
 
 export async function modelesDaoRoutes(app: FastifyInstance): Promise<void> {
-  app.get<P>('/api/marches/:id/conformite-dao', async (req, reply) => (await etatConformite(Number(req.params.id), entrepriseCourante(req))) ?? reply.code(404).send(introuvable));
+  // Le DAO joint est lu automatiquement la première fois (profil, modèles, ordre) : rien à cliquer
+  app.get<P>('/api/marches/:id/conformite-dao', async (req, reply) => {
+    const id = Number(req.params.id); const ent = entrepriseCourante(req);
+    const e = await etatConformite(id, ent);
+    if (!e) return reply.code(404).send(introuvable);
+    if (e.aUnDao && !e.profil) { try { const r = await lireDao(id, ent); if (r && r !== 'SANS_DAO') return r; } catch { /* DAO illisible : état actuel */ } }
+    return e;
+  });
   app.post<P>('/api/marches/:id/conformite-dao/lire', async (req, reply) => {
     const r = await lireDao(Number(req.params.id), entrepriseCourante(req));
     if (r === 'SANS_DAO') return reply.code(422).send({ erreur: 'Aucun DAO conservé pour ce dossier : joignez-le d’abord (Documents de référence).' });

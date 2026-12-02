@@ -48,12 +48,16 @@ export async function lireDao(marcheId: number, entrepriseId: number): Promise<E
   if (!m) return null;
   const texte = await texteDao(marcheId, entrepriseId);
   if (texte === null) return 'SANS_DAO';
-  if (!m.modeleLettre) { const l = extraireModeleLettre(texte); if (l) await definirModele(marcheId, entrepriseId, l); }
+  // Lettre : reprise si absente, ou si celle enregistrée a perdu la numérotation du DAO (« a) », « b) »…)
+  const numerotee = (t: string) => /^\s*\(?[a-z]\)\s/m.test(t);
+  const lettre = extraireModeleLettre(texte);
+  if (lettre && (!m.modeleLettre || (!numerotee(m.modeleLettre) && numerotee(lettre)))) await definirModele(marcheId, entrepriseId, lettre);
   const cv = extraireModeleCv(texte);
   const ordre = extraireOrdreDao(texte);
   // Profil du DAO : relu (non validé) tant que l'utilisateur ne l'a pas validé
   const ancien = json<ProfilDao | null>(m.profilDao, null);
-  const profil = ancien?.valide ? ancien : extraireProfilDao(texte);
+  // Profil validé : conservé, complété des modèles de formulaires s'il a été validé avant leur reprise
+  const profil = ancien?.valide ? { ...ancien, modeles: ancien.modeles ?? extraireProfilDao(texte).modeles } : extraireProfilDao(texte);
   await db.update(marches).set({ ...(cv ? { modeleCv: cv } : {}), ordreDao: JSON.stringify(ordre), profilDao: JSON.stringify(profil) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
   // Bibliothèque : une entrée par dossier
   const [deja] = await db.select({ id: modelesDao.id }).from(modelesDao).where(and(eq(modelesDao.entrepriseId, entrepriseId), eq(modelesDao.marcheId, marcheId)));

@@ -39,7 +39,7 @@ export interface ParagrapheModele { index: number; texte: string; consigne: bool
 export function paragraphesModele(modele: string): ParagrapheModele[] {
   // Variante « [Ou … » : elle peut courir sur plusieurs lignes, jusqu'à la ligne qui la referme (« … ]; »)
   let dansVariante = false;
-  return modele.split('\n').map((t) => t.trim()).filter(Boolean).map((texte, index) => {
+  return modele.split('\n').map((t) => t.replace(/^[ \t]+|\s+$/g, '')).filter(Boolean).map((texte, index) => {
     const debut = /^\[\s*ou\b/i.test(texte);
     const optionnel = debut || dansVariante;
     if (debut) dansVariante = !/\]\s*[;.]?\s*$/.test(texte.replace(/^\[\s*ou\b/i, '')) || /^\[\s*ou\s*$/i.test(texte);

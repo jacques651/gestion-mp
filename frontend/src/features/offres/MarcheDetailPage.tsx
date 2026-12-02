@@ -219,6 +219,8 @@ export function MarcheDetailPage() {
         onStatut={(s) => void majParametresMarche(m.id, { statutSoumission: s }).then((nm) => setDetail((x) => (x ? { ...x, marche: nm } : x))).catch((e) => setErreur((e as Error).message))} />
       {/* Dossier · documents de référence : son DAO et la mercuriale qui a guidé ses prix */}
       <DocumentsReference marcheId={id} onChange={() => { setControles((x) => x + 1); void getMarche(id).then(setDetail).catch(() => undefined); }} />
+      {/* Conformité au DAO (juste après le DAO) : profil, formulaires à crochets, ordre des pièces, CV au modèle du DAO */}
+      <ConformiteDao marcheId={id} />
       {/* Étape « Projet » · type de procédure et nature du marché : fixent les pièces exigées */}
       <div id="etape-projet" className="scroll-mt-4">
         <ProjetMarche marche={m} enregistrer={async (d) => { const nm = await majParametresMarche(m.id, d); setDetail((x) => (x ? { ...x, marche: nm } : x)); }} />
@@ -454,8 +456,6 @@ export function MarcheDetailPage() {
       {/* Étape 4 · Dossier final assemblé (ORIGINAL et COPIE) */}
       {/* Lot 4 · Validation du dossier (2 ou 3 niveaux) avant le dossier final */}
       <div id="validation" className="scroll-mt-4"><ValidationProjet marcheId={id} /></div>
-      {/* Conformité au DAO · ordre des pièces et CV au modèle du DAO */}
-      <ConformiteDao marcheId={id} />
       <DossierFinal marcheId={id} lieu={lieu} onErreur={setErreur} sansOffreFinanciere={m.typeProcedure === 'AMI'} />
       {/* Étape 3 · Formulaires de l'entreprise sur papier en-tête */}
       <FormulairesEntreprise marcheId={id} onErreur={setErreur} />

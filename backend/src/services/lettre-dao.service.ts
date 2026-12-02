@@ -16,7 +16,8 @@ import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { listerLignes } from '@backend/services/lignes.service';
 import { cheminFichier } from '@backend/services/fichiers.service';
-import { extraireDaoDocx, extraireDaoNatif } from '@backend/services/dao-import.service';
+import { extraireDaoNatif } from '@backend/services/dao-import.service';
+import { lireDocx } from '@backend/services/docx-reader';
 import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '@backend/services/entete.service';
 
 export interface LettreDao {
@@ -85,7 +86,8 @@ export async function texteDao(marcheId: number, entrepriseId: number): Promise<
   const chemin = cheminFichier(entrepriseId, m?.f);
   if (!chemin) return null;
   const tampon = fs.readFileSync(chemin);
-  if (tampon.subarray(0, 2).toString() === 'PK') return (await extraireDaoDocx(tampon)).texteComplet;
+  // Word : texte avec la numérotation automatique (« a) », « b) »…) pour reprendre les modèles exactement
+  if (tampon.subarray(0, 2).toString() === 'PK') return (await lireDocx(tampon, true)).texte;
   const tmp = path.join(os.tmpdir(), `gmp-dao-${crypto.randomUUID()}.pdf`);
   fs.writeFileSync(tmp, tampon, { mode: 0o600 });
   try { return (await extraireDaoNatif(tmp, { ocr: false })).texteComplet; } finally { fs.rmSync(tmp, { force: true }); }
@@ -119,7 +121,16 @@ export async function pdfModeleDao(entrepriseId: number, titreDoc: string, parag
     if (doc.y > doc.page.height - doc.page.margins.bottom - 40) doc.addPage();
     if (p.titre) { doc.moveDown(0.5).font('Helvetica-Bold').fontSize(13).text(p.texte.toUpperCase(), gauche, doc.y, { width: largeur, align: 'center' }).moveDown(0.8); continue; }
     // Champ encore vide : laissé entre crochets, en orange, pour qu'il saute aux yeux
-    doc.font('Helvetica').fontSize(10.5).fillColor(p.manquant ? '#c2410c' : 'black').text(p.texte, gauche, doc.y, { width: largeur, align: 'justify' }).fillColor('black').moveDown(0.45);
+    doc.font('Helvetica').fontSize(10.5).fillColor(p.manquant ? '#c2410c' : 'black');
+    // Alinéas numérotés du modèle (« a) », « 1. », puces) : numéro en marge, texte en retrait, comme dans le DAO
+    const alinea = p.texte.match(/^(\(?[a-z]{1,2}\)|\(?[ivx]{1,4}\)|\d{1,2}[.)]|-)\s+([\s\S]*)$/i);
+    if (alinea) {
+      const y = doc.y;
+      doc.text(alinea[1] === '-' ? '•' : alinea[1], gauche + 8, y, { width: 22 });
+      doc.text(alinea[2], gauche + 30, y, { width: largeur - 30, align: 'justify' });
+    } else if (p.texte.startsWith('\u2003')) doc.text(p.texte.slice(1), gauche + 30, doc.y, { width: largeur - 30, align: 'justify' });
+    else doc.text(p.texte, gauche, doc.y, { width: largeur, align: 'justify' });
+    doc.fillColor('black').moveDown(0.45);
   }
   doc.end();
   return fin;
