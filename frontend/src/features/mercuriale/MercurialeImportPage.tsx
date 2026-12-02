@@ -1,6 +1,7 @@
 // Partie 13.4 · Bloc d'import de la mercuriale officielle (XLSX, CSV ou PDF), avec aperçu avant enregistrement
-import { useEffect, useState, type FormEvent } from 'react';
-import { Upload, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Upload, Loader2, CheckCircle2, AlertTriangle, Plus, FileSpreadsheet } from 'lucide-react';
+import { HistoriqueMercuriales } from '@frontend/features/dossiers/FichiersImportesPage';
 import { EPICENTRES } from '@domain/entities';
 import { apercuMercuriale, importerMercuriale, type ApercuMercuriale, type ResumeImport } from '@frontend/features/mercuriale/mercuriale.api';
 import { useAuth } from '@frontend/contexts/AuthContext';
@@ -29,6 +30,9 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
   const [erreur, setErreur] = useState<string | null>(null);
   const [apercu, setApercu] = useState<ApercuMercuriale | null>(null);
   const [lectureApercu, setLectureApercu] = useState(false);
+  // Bouton « + » : choix du fichier ; historique des imports en bas, rechargé après chaque import
+  const entree = useRef<HTMLInputElement>(null);
+  const [versionHistorique, setVersionHistorique] = useState(0);
 
   // Partie 13.4 · Aperçu dès le choix du fichier (rien n'est enregistré)
   async function choisir(f: File | null) {
@@ -53,6 +57,8 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
       const r = await importerMercuriale(fichier, epicentre, annee);
       setResume(r);
       if (r.inseres + r.misAJour > 0) onImporte?.(epicentre, annee);
+      setVersionHistorique((v) => v + 1);
+      setFichier(null); setApercu(null);
     } catch (err) {
       setErreur((err as Error).message);
     } finally {
@@ -61,7 +67,7 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
   }
 
   return (
-    <section className="max-w-3xl rounded-xl border border-tk-border bg-tk-card bg-tk-halo p-6">
+    <section className="w-full rounded-xl border border-tk-border bg-tk-card bg-tk-halo p-6">
       <h2 className="text-lg font-semibold">Import de la mercuriale</h2>
       <p className="mb-5 text-sm text-tk-muted">
         Les intitulés de colonnes sont lus tels qu’ils figurent dans le fichier (Code ou N°, Désignation, Unité, Prix minimum, moyen, maximum,
@@ -87,17 +93,20 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
           <input type="number" min={2000} max={2100} className={`${champ} mt-1`} value={annee}
             onChange={(e) => setAnnee(Number(e.target.value))} />
         </label>
-        <label className="text-sm text-tk-muted sm:col-span-2">
-          Fichier (.xlsx, .csv ou .pdf, 50 Mo maximum)
-          <input type="file" accept=".xlsx,.csv,.pdf" className={`${champ} mt-1 file:mr-3 file:rounded-md file:border-0 file:bg-tk-accent file:px-3 file:py-1 file:text-white`}
-            onChange={(e) => void choisir(e.target.files?.[0] ?? null)} />
-        </label>
+        <input ref={entree} type="file" accept=".xlsx,.csv,.pdf" className="hidden" onChange={(e) => { void choisir(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button type="button" disabled={enCours || user?.role !== 'ADMIN'} onClick={() => entree.current?.click()}
+            className="inline-flex items-center gap-2 rounded-lg border border-tk-accent px-4 py-2 text-sm font-semibold text-tk-accent disabled:opacity-50">
+            <Plus className="h-4 w-4" /> {fichier ? 'Choisir un autre fichier' : 'Importer une mercuriale'}</button>
+          {fichier ? <span className="inline-flex items-center gap-1.5 text-sm"><FileSpreadsheet className="h-4 w-4 text-tk-accent" /> {fichier.name}</span>
+            : <span className="text-xs text-tk-muted">.xlsx, .csv ou .pdf, 50 Mo maximum</span>}
+        </div>
         <div className="sm:col-span-2">
-          <button type="submit" disabled={enCours || lectureApercu || user?.role !== 'ADMIN' || (apercu !== null && apercu.valides === 0)}
+          {fichier && <button type="submit" disabled={enCours || lectureApercu || user?.role !== 'ADMIN' || (apercu !== null && apercu.valides === 0)}
             className="inline-flex items-center gap-2 rounded-lg bg-tk-accent px-4 py-2 font-semibold text-white hover:bg-tk-accent-hover disabled:opacity-60">
             {enCours ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             {enCours ? 'Import en cours…' : apercu ? `Confirmer l’import (${nombre(apercu.valides)} articles)` : 'Importer'}
-          </button>
+          </button>}
         </div>
       </form>
 
@@ -167,6 +176,13 @@ export function MercurialeImportPage({ epicentreInitial, anneeInitiale, onImport
           )}
         </div>
       )}
+
+      {/* Historique des mercuriales : chaque import ajoute une ligne (épicentre, année, fichier, date, articles, état) */}
+      <div className="mt-6">
+        <HistoriqueMercuriales version={versionHistorique}
+          action={user?.role === 'ADMIN' && <button type="button" title="Importer une mercuriale" aria-label="Importer une mercuriale" disabled={enCours} onClick={() => entree.current?.click()}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-tk-accent text-white hover:bg-tk-accent-hover disabled:opacity-60"><Plus className="h-5 w-5" /></button>} />
+      </div>
     </section>
   );
 }

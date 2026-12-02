@@ -5,7 +5,7 @@ import { FileUp, Loader2, Plus, Trash2, AlertTriangle, CheckCircle2, RotateCcw }
 import { EPICENTRES, type ArticleMercuriale, type ResultatAnalyseDao } from '@domain/entities';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { nettoyerTexte } from '@domain/utils/texte';
-import { LienFichiersImportes } from '@frontend/features/dossiers/FichiersImportesPage';
+import { HistoriqueDaos } from '@frontend/features/dossiers/FichiersImportesPage';
 import { PageBanner } from '@frontend/components/Layout/PageBanner';
 import { ErreurChargement } from '@frontend/components/Erreurs/ErreurChargement';
 import { OptionImagesOcr } from '@frontend/features/offres/OptionImagesOcr';
@@ -74,6 +74,8 @@ export function ImportDaoPage() {
   const navigate = useNavigate();
   const entree = useRef<HTMLInputElement>(null);
   const [survol, setSurvol] = useState(false);
+  // Historique en bas de page : rechargé après chaque import (nouvelle ligne surlignée)
+  const [versionHistorique, setVersionHistorique] = useState(0);
   const [analyse, setAnalyse] = useState<'attente' | 'encours' | 'faite'>('attente');
   const [nomFichier, setNomFichier] = useState('');
   const [erreurAnalyse, setErreurAnalyse] = useState<unknown>(null);
@@ -166,6 +168,7 @@ export function ImportDaoPage() {
         setLignes(versLignes(r.tableaux.flatMap((t) => t.lignes)));
       }
       setAnalyse('faite');
+      setVersionHistorique((v) => v + 1);
     } catch (e) {
       setErreurAnalyse(e);
       setAnalyse('attente');
@@ -272,36 +275,29 @@ export function ImportDaoPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageBanner titre="Importer un DAO" description="PDF natif (téléchargé sur le site de la DGCMEF) ou DAO scanné (OCR, si le module est installé)"
         icone={<FileUp className="h-5 w-5" />} />
-      {/* Historique · toutes les mercuriales et tous les DAO importés restent téléchargeables */}
-      <LienFichiersImportes />
-
-      {/* Zone de dépôt */}
+      {/* Import : un simple bouton « + » (le fichier peut aussi être glissé sur cette barre) ; l'historique s'affiche en bas */}
       <div
         onDragOver={(e) => { e.preventDefault(); setSurvol(true); }} onDragLeave={() => setSurvol(false)} onDrop={deposer}
-        onClick={() => analyse !== 'encours' && entree.current?.click()}
-        role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && entree.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-          survol ? 'border-tk-accent bg-[color-mix(in_srgb,var(--tk-accent)_10%,transparent)]' : 'border-tk-border bg-tk-card hover:border-tk-accent'}`}>
+        className={`flex flex-wrap items-center gap-3 rounded-xl border p-4 transition-colors ${survol ? 'border-tk-accent bg-[color-mix(in_srgb,var(--tk-accent)_10%,transparent)]' : 'border-tk-border bg-tk-card'}`}>
         <input ref={entree} type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={(e) => { void analyser(e.target.files?.[0]); e.target.value = ''; }} />
+        <button type="button" disabled={analyse === 'encours'} onClick={() => entree.current?.click()}
+          className="inline-flex items-center gap-2 rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white hover:bg-tk-accent-hover disabled:opacity-60">
+          {analyse === 'encours' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Importer un DAO
+        </button>
         {analyse === 'encours' ? (
-          <>
-            <Loader2 className="h-8 w-8 animate-spin text-tk-accent" />
-            <p className="font-semibold">« {nomFichier} »</p>
-            <p className="text-sm text-tk-muted">{etape ? ETAPES[etape].libelle : 'Analyse du PDF…'}</p>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm"><b>« {nomFichier} »</b> · {etape ? ETAPES[etape].libelle : 'Analyse du PDF…'}</p>
             {etape === 'ocr' && (
               <p className="text-xs text-tk-muted" aria-live="polite">
                 {estimationOcr(pages, debutOcr ? (maintenant - debutOcr) / 1000 : 0).texte}
               </p>
             )}
-            <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-tk-panel" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progression)}>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-tk-panel" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progression)}>
               <div className="h-full rounded-full bg-tk-accent transition-[width] duration-200" style={{ width: `${progression}%` }} />
             </div>
-          </>
+          </div>
         ) : (
-          <><FileUp className="h-8 w-8 text-tk-accent" />
-            <p className="font-semibold">{analyse === 'faite' ? `« ${nomFichier} » analysé · déposer un autre DAO` : 'Glissez le DAO ici'}</p>
-            <span className="rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white">Choisir un fichier PDF ou Word</span>
-            <p className="text-xs text-tk-muted">DAO Word (.docx) ou PDF natif : quelques secondes. DAO scanné : lu par OCR (module installé avec GESTION_MP.bat, option 3).</p></>
+          <p className="min-w-0 flex-1 text-xs text-tk-muted">{analyse === 'faite' ? `« ${nomFichier} » analysé : vérifiez les données ci-dessous puis créez le marché.` : 'DAO Word (.docx) ou PDF natif : quelques secondes. DAO scanné : lu par OCR (module installé avec GESTION_MP.bat, option 3). Vous pouvez aussi glisser le fichier ici.'}</p>
         )}
       </div>
 
@@ -419,6 +415,11 @@ export function ImportDaoPage() {
           </div>
         </form>
       )}
+
+      {/* Historique des DAO importés : chaque import ajoute une ligne (date, fichier, numéro, projet) */}
+      <HistoriqueDaos version={versionHistorique}
+        action={<button type="button" title="Importer un DAO" aria-label="Importer un DAO" disabled={analyse === 'encours'} onClick={() => entree.current?.click()}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-tk-accent text-white hover:bg-tk-accent-hover disabled:opacity-60"><Plus className="h-5 w-5" /></button>} />
     </div>
   );
 }

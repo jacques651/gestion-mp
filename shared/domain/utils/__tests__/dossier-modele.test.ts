@@ -52,3 +52,16 @@ describe('Textes types', () => {
     expect(f.paragraphes.join('\n')).not.toMatch(/Kongoussi|Centre-Nord|\{/);
   });
 });
+
+describe('Renseignements sur les qualifications (dossier modèle)', () => {
+  it('emploi en cours et sous-traitance : NÉANT ; banques : comptes de la fiche', async () => {
+    const { construireFormulaire } = await import('@domain/utils/formulaires');
+    const { codeRubrique } = await import('@domain/utils/modeles-dao');
+    expect(construireFormulaire('EMPLOI_EN_COURS', d).tableau?.neant).toBe(true);
+    expect(construireFormulaire('SOUS_TRAITANCE', d).tableau?.lignes).toEqual([['NÉANT']]);
+    const b = construireFormulaire('BANQUES', { ...d, entreprise: { ...d.entreprise, comptesBancaires: 'ORABANK 06337230201-10\nIB BANK 02808500190', banqueCaution: 'Coris Bank' } });
+    expect(b.tableau?.lignes).toEqual([['1', 'ORABANK 06337230201-10'], ['2', 'IB BANK 02808500190']]);
+    expect(b.suite).toEqual(['Banque émettrice des cautions : Coris Bank.']);
+    expect(codeRubrique('EMPLOI DU PERSONNEL ET DU MATÉRIEL POUR LES MARCHÉS EN COURS D’EXÉCUTION')).toBe('EMPLOI_EN_COURS');
+  });
+});

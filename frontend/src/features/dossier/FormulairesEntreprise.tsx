@@ -6,9 +6,12 @@ import { telechargerFichier } from '@frontend/lib/telechargement';
 export const LIBELLES_FORMULAIRE: Record<CodeFormulaire, string> = {
   RENSEIGNEMENTS: 'Renseignements sur la société', QUALIFICATION: 'Qualification', PERSONNEL: 'Personnel proposé', MARCHES_SIMILAIRES: 'Marchés similaires',
   PLAN_CHARGE: 'Plan de charge', MARCHES_RESILIES: 'Marchés résiliés', LITIGES: 'Litiges', PROVENANCE_MATERIAUX: 'Provenance des matériaux', DECLARATION_GARANTIE: 'Déclaration de garantie', MATERIEL: 'Matériel proposé',
+  EMPLOI_EN_COURS: 'Emploi en cours (personnel, matériel)', SOUS_TRAITANCE: 'Sous-traitance envisagée', BANQUES: 'Renseignements sur les banques',
 };
 
 const DOCUMENTS: [string, string][] = [['METHODOLOGIE', 'Méthodologie d’exécution'], ['PLANNING', 'Planning d’exécution'], ['ENGAGEMENT_DEONTOLOGIE', 'Engagement de déontologie'], ['PROCURATION', 'Procuration écrite'],
+  // Dossier modèle · textes types
+  ['ORGANISATION_TRAVAUX', 'Organisation des travaux sur le site'], ['METHODOLOGIE_ESSS', 'Méthodologie ESSS'],
   // Projet · documents du schéma (offre technique et offre financière)
   ['PRESENTATION', 'Présentation de l’entreprise'], ['DETERMINATION_PRIX', 'Détermination des prix'], ['PROFORMA', 'Facture pro forma'], ['LISTE_FOURNITURES', 'Liste des fournitures et livraison']];
 

@@ -2,7 +2,9 @@
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 
-export const CODES_FORMULAIRES = ['RENSEIGNEMENTS', 'QUALIFICATION', 'PERSONNEL', 'MARCHES_SIMILAIRES', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'PROVENANCE_MATERIAUX', 'DECLARATION_GARANTIE', 'MATERIEL'] as const;
+export const CODES_FORMULAIRES = ['RENSEIGNEMENTS', 'QUALIFICATION', 'PERSONNEL', 'MARCHES_SIMILAIRES', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'PROVENANCE_MATERIAUX', 'DECLARATION_GARANTIE', 'MATERIEL',
+  // Dossier modèle · renseignements sur les qualifications : emploi en cours, sous-traitance, banques
+  'EMPLOI_EN_COURS', 'SOUS_TRAITANCE', 'BANQUES'] as const;
 export type CodeFormulaire = (typeof CODES_FORMULAIRES)[number];
 
 /** Pièce de la checklist correspondant au formulaire (statut « NÉANT » repris dans le tableau). */
@@ -15,6 +17,7 @@ export interface DonneesFormulaire {
     raisonSociale: string; adresse: string | null; telephone: string | null; email: string | null; ifu: string | null; rccm: string | null;
     anneeEnregistrement?: number | null; categorie?: string | null; promoteurNom?: string | null; promoteurSexe?: string | null;
     signataireNom?: string | null; qualiteSignataire: string | null; statutJeunePme?: boolean;
+    comptesBancaires?: string | null; banqueCaution?: string | null;
     formeJuridique?: string | null; capitalSocial?: string | null; numeroCnss?: string | null; telephone2?: string | null; siteWeb?: string | null; domainesActivite?: string | null; boitePostale?: string | null;
   };
   marche: { numeroDao: string; objetMarche: string; autoriteContractante: string; lot: string | null; nomPrm: string | null };
@@ -112,6 +115,20 @@ export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire)
     case 'MATERIEL':
       return { titre: 'MATÉRIEL PROPOSÉ POUR L’EXÉCUTION DES TRAVAUX', paragraphes: [], tableau: { entetes: ['N°', 'Description (type, capacité)', 'Quantité', 'Âge et état', 'Appartenance (location ou en propriété)'], largeurs: [0.07, 0.4, 0.11, 0.2, 0.22],
         lignes: d.materiel?.length ? d.materiel.map((x, i) => [String(i + 1), x.description === 'À compléter' ? `À compléter (exigé : ${x.exige})` : x.description, x.quantite ? String(x.quantite) : '', x.ageEtat, x.appartenance]) : [['', 'À compléter', '', '', '']] } };
+    case 'EMPLOI_EN_COURS':
+      return { titre: 'TABLEAU PRÉSENTANT L’EMPLOI DU PERSONNEL ET DU MATÉRIEL POUR LES MARCHÉS EN COURS D’EXÉCUTION', paragraphes: [],
+        tableau: { entetes: ['Marché en cours d’exécution et pays', 'Personnels employés', 'Matériels employés', 'Délai', 'Début d’intervention', 'Fin d’intervention', 'Montant du marché'],
+          largeurs: [0.22, 0.14, 0.14, 0.1, 0.13, 0.13, 0.14], lignes: [['NÉANT']], neant: true } };
+    case 'SOUS_TRAITANCE':
+      return { titre: 'CONTRATS DE SOUS-TRAITANCE ENVISAGÉS ET ENTREPRISES PROPOSÉES', paragraphes: [],
+        tableau: { entetes: ['Tranche des travaux', 'Montant du contrat de sous-traitance', 'Sous-traitant (nom et adresse)', 'Expérience en matière de travaux similaires'], largeurs: [0.25, 0.2, 0.3, 0.25], lignes: [['NÉANT']], neant: true } };
+    case 'BANQUES': {
+      // Comptes saisis dans la fiche de l'entreprise (un par ligne), et banque des cautions
+      const comptes = (e.comptesBancaires ?? '').split(/\r?\n|;/).map((x) => x.trim()).filter(Boolean);
+      return { titre: 'RENSEIGNEMENTS SUR LES BANQUES', paragraphes: [], tableau: { entetes: ['N°', 'Banque et numéro de compte'], largeurs: [0.1, 0.9],
+        lignes: comptes.length ? comptes.map((c, i) => [String(i + 1), c]) : [['', 'À compléter (Fiche de l’entreprise, étape Banque)']] },
+      suite: e.banqueCaution?.trim() ? [`Banque émettrice des cautions : ${e.banqueCaution.trim()}.`] : [] };
+    }
     case 'DECLARATION_GARANTIE':
       return { titre: 'FORMULAIRE DE DÉCLARATION DE GARANTIE DE SOUMISSION', paragraphes: [
         // Destinataire du modèle : la Commission d'attribution (et non la PRM, destinataire de la lettre de soumission)

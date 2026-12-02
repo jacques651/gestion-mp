@@ -313,6 +313,10 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
       ['DECLARATION_GARANTIE', 'FORMULAIRE DE DÉCLARATION DE GARANTIE DE SOUMISSION'],
       ['MARCHES_RESILIES', 'MARCHÉS RÉSILIÉS AU COURS DES DOUZE (12) DERNIERS MOIS'],
       ['LITIGES', 'RENSEIGNEMENTS SUR LES LITIGES EN COURS IMPLIQUANT L’ENTREPRISE'],
+      // Dossier modèle · autres renseignements sur les qualifications
+      ['EMPLOI_EN_COURS', 'EMPLOI DU PERSONNEL ET DU MATÉRIEL POUR LES MARCHÉS EN COURS D’EXÉCUTION'],
+      ['SOUS_TRAITANCE', 'CONTRATS DE SOUS-TRAITANCE ENVISAGÉS'],
+      ['BANQUES', 'RENSEIGNEMENTS SUR LES BANQUES'],
       ['PLAN_CHARGE', 'PLAN DE CHARGE DE L’ENTREPRISE ENTRE LA DATE DE REMISE DES OFFRES ET LES SIX (6) MOIS SUIVANTS'],
       ['PROVENANCE_MATERIAUX', 'FICHE DE PROVENANCE DES MATÉRIAUX À METTRE EN ŒUVRE'],
     ] as const) {
@@ -348,7 +352,7 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     // Ordre du schéma de l'offre technique (autres procédures)
     ajouterJointe('RECU_ACHAT', `REÇU D’ACHAT DU DOSSIER${suffixe}`, 'Reçu d’achat du DAO');
     await ajouterDocument('PRESENTATION', 'PRÉSENTATION DE L’ENTREPRISE');
-    sections.push({ titre: `FORMULAIRE D’IDENTIFICATION DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', ...(exigee('PROVENANCE_MATERIAUX') ? ['PROVENANCE_MATERIAUX' as const] : [])])] });
+    sections.push({ titre: `FORMULAIRE D’IDENTIFICATION DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'EMPLOI_EN_COURS', 'SOUS_TRAITANCE', 'BANQUES', ...(exigee('PROVENANCE_MATERIAUX') ? ['PROVENANCE_MATERIAUX' as const] : [])])] });
     await ajouterDocument('ACCORD_GROUPEMENT', 'ACCORD DE GROUPEMENT');
     if (exigee('GARANTIE')) sections.push({ titre: `GARANTIE DE SOUMISSION${suffixe}`, morceaux: [await formulaires(['DECLARATION_GARANTIE']), jointe('GARANTIE', 'Garantie de soumission (caution ou déclaration signée)')] });
     if (exigee('LETTRE_SOUMISSION')) sections.push({ titre: 'LETTRE DE SOUMISSION', morceaux: [await lettreSoumission()] });
