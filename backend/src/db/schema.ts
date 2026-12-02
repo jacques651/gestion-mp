@@ -139,6 +139,7 @@ export const marches = pgTable('marches', {
   modeleCv: text('modele_cv'),
   cvSaisies: text('cv_saisies'),
   ordreDao: text('ordre_dao'),
+  profilDao: text('profil_dao'),
   procedureAutre: varchar('procedure_autre', { length: 100 }),
   natureMarche: varchar('nature_marche', { length: 20 }),
   // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom
@@ -371,3 +372,14 @@ export type LigneOffreFinanciere = typeof lignesOffreFinanciere.$inferSelect;
 export type NouvelleLigneOffreFinanciere = typeof lignesOffreFinanciere.$inferInsert;
 export type Utilisateur = typeof utilisateurs.$inferSelect;
 export type NouvelUtilisateur = typeof utilisateurs.$inferInsert;
+
+// Bibliothèque des modèles de DAO : signature (formulaires de la Section III) de chaque DAO lu, pour signaler les différences
+export const modelesDao = pgTable('modeles_dao', {
+  id: serial('id').primaryKey(),
+  entrepriseId: integer('entreprise_id').notNull().references(() => entreprises.id),
+  marcheId: integer('marche_id').references(() => marches.id, { onDelete: 'set null' }),
+  autorite: varchar('autorite', { length: 255 }).notNull(),
+  numeroDao: varchar('numero_dao', { length: 100 }),
+  signature: text('signature').notNull(),
+  creeLe: timestamp('cree_le').notNull().defaultNow(),
+});

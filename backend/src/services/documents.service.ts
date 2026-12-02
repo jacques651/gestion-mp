@@ -2,7 +2,7 @@
 // méthodologie d'exécution et planning d'exécution (Gantt sur le délai du DAO)
 import PDFDocument from 'pdfkit';
 import { structurerDqe } from '@domain/rules/dqe.rules';
-import { construireEngagement, construireMethodologie, construireProcuration, planifier, type TacheGantt } from '@domain/utils/documents-entreprise';
+import { construireEngagement, construireMethodologie, construireMobilisation, construireProcuration, planifier, type TacheGantt } from '@domain/utils/documents-entreprise';
 import { lieuEtDate, referenceDossier } from '@domain/utils/formulaires';
 import { echellePlanning } from '@domain/utils/planning';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
@@ -24,6 +24,8 @@ import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '
 export const DOCUMENTS_GENERES = ['ENGAGEMENT_DEONTOLOGIE', 'PROCURATION', 'METHODOLOGIE', 'PLANNING',
   // Dossier modèle · textes types : organisation des travaux sur le site, méthodologie ESSS
   'ORGANISATION_TRAVAUX', 'METHODOLOGIE_ESSS',
+  // DAO type · formulaire de proposition technique « Programme/Calendrier de mobilisation »
+  'MOBILISATION',
   // Projet · présentation, accord de groupement, détermination des prix, pro forma, liste des fournitures
   'PRESENTATION', 'ACCORD_GROUPEMENT', 'DETERMINATION_PRIX', 'PROFORMA', 'LISTE_FOURNITURES'] as const;
 export type DocumentGenere = (typeof DOCUMENTS_GENERES)[number];
@@ -64,6 +66,7 @@ export async function genererDocumentPdf(marcheId: number, entrepriseId: number,
     const t: CodeTexte = code === 'METHODOLOGIE' ? 'METHODE' : code === 'ORGANISATION_TRAVAUX' ? 'ORGANISATION' : 'ESSS';
     return rendreFormulaires(entrepriseId, d, [construireTexteType(t, textes[t], d, (await chapitresDuMarche(marcheId)).map((c) => c.titre))]);
   }
+  if (code === 'MOBILISATION') return rendreFormulaires(entrepriseId, d, [construireMobilisation(d, m.delaiExecutionJours ?? null)]);
   const f = code === 'ENGAGEMENT_DEONTOLOGIE' ? construireEngagement(d)
     : code === 'PROCURATION' ? construireProcuration({ ...d, mandataireNom: e.mandataireNom, mandataireQualite: e.mandataireQualite })
       : construireMethodologie({ ...d, chapitres: (await chapitresDuMarche(marcheId)).map((c) => c.titre), delaiJours: detail.marche.delaiExecutionJours ?? null });

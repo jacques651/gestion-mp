@@ -1,11 +1,18 @@
 // Partie 7.1 — Pièces administratives SECOP exigées des soumissionnaires
-export const TYPES_PIECE = ['ASF', 'CNSS', 'ANPE', 'ATT_SOU'] as const;
+// DAO type (IC 9.1) : ASF, situation cotisante (CNSS), AJE, direction du travail, RCCM, non-faillite ; ANPE et ATT_SOU restent enregistrables
+export const TYPES_PIECE = ['ASF', 'CNSS', 'AJE', 'DRTSS', 'RCCM', 'CNF', 'ANPE', 'ATT_SOU'] as const;
 export type TypePiece = (typeof TYPES_PIECE)[number];
+/** Pièces administratives exigées par le DAO type, dans l'ordre de l'IC 9.1 */
+export const PIECES_EXIGEES: readonly TypePiece[] = ['ASF', 'CNSS', 'AJE', 'DRTSS', 'RCCM', 'CNF'];
 
 /** Libellés affichés (à aligner sur la nomenclature officielle SECOP / ARCOP). */
 export const LIBELLES_PIECE: Record<TypePiece, string> = {
   ASF: 'Attestation de situation fiscale (ASF)',
-  CNSS: 'Attestation de la CNSS',
+  CNSS: 'Attestation de situation cotisante (CNSS)',
+  AJE: 'Attestation de non-engagement de l’Agence judiciaire de l’État (AJE)',
+  DRTSS: 'Attestation de la direction chargée de la réglementation du travail et des lois sociales',
+  RCCM: 'Attestation d’inscription au registre du commerce et du crédit mobilier (RCCM)',
+  CNF: 'Certificat de non-faillite, de redressement et de liquidation judiciaires',
   ANPE: "Attestation de l'ANPE",
   ATT_SOU: 'Attestation de soumission (ATT_SOU)',
 };

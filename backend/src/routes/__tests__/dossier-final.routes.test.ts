@@ -70,7 +70,7 @@ describe('Dossier final assemblé', () => {
     expect([...ordre].sort((x, y) => x - y)).toEqual(ordre);
     expect(s.find((x) => x.startsWith('PLANNING'))).toContain('(lot 1)');
     const f = await assemblerDossier(marcheId, a, 'FINANCIERE', 'ORIGINAL', { utilisateurId: 1 });
-    expect((f.ok ? f.sections : []).slice(0, 3).map((x) => x.split(' (')[0])).toEqual(['LETTRE DE SOUMISSION', 'DEVIS QUANTITATIF ET ESTIMATIF', 'BORDEREAU DES PRIX UNITAIRES']);
+    expect((f.ok ? f.sections : []).slice(0, 3).map((x) => x.split(' (')[0])).toEqual(['LETTRE DE SOUMISSION', 'BORDEREAU DES PRIX UNITAIRES', 'DEVIS QUANTITATIF ET ESTIMATIF']);
   });
   it('mode emplacements : pages « INSÉRER ICI », aucune pièce comptée manquante pour les documents externes', async () => {
     const r = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/dossier-final.pdf?offre=TECHNIQUE&exemplaire=ORIGINAL&emplacements=1` });

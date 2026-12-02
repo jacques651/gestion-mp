@@ -5,7 +5,7 @@ import { trierPourMarche } from '@domain/rules/domaines.rules';
 import PDFDocument from 'pdfkit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
-import { piecesDossier } from '@backend/db/schema';
+import { marches, piecesDossier } from '@backend/db/schema';
 import { CODES_FORMULAIRES, construireFormulaire, lieuEtDate, referenceDossier, type CodeFormulaire, type DonneesFormulaire, type Formulaire } from '@domain/utils/formulaires';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
@@ -36,6 +36,8 @@ export async function donneesFormulaires(marcheId: number, entrepriseId: number,
     // Références du domaine du marché d'abord (groupe électrogène, solaire…), puis les autres
     similaires: trierPourMarche(await listerSimilaires(entrepriseId), m.objetMarche),
     neant,
+    // Profil du DAO : colonnes des formulaires-tableaux du modèle du dossier
+    colonnesDao: await (async () => { const [p] = await db.select({ p: marches.profilDao }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId))); try { return (JSON.parse(p?.p ?? 'null')?.formulaires?.valeur as DonneesFormulaire['colonnesDao']) ?? []; } catch { return []; } })(),
     materiel: (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes.map((l) => ({ description: l.description, quantite: l.quantite, ageEtat: l.ageEtat, appartenance: l.appartenance, exige: l.exige })) ?? [],
   };
 }

@@ -1,7 +1,7 @@
 // Conformité au DAO : lecture du DAO (lettre, CV, ordre), CV des experts au modèle du DAO, ordre des pièces
 import type { FastifyInstance } from 'fastify';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
-import { definirModeleCv, definirOrdre, enregistrerCvDao, etatConformite, genererCvDaoPdf, getCvDao, lireDao } from '@backend/services/modeles-dao.service';
+import { majProfil, definirModeleCv, definirOrdre, enregistrerCvDao, etatConformite, genererCvDaoPdf, getCvDao, lireDao } from '@backend/services/modeles-dao.service';
 import type { OrdreDao } from '@domain/utils/modeles-dao';
 
 type P = { Params: { id: string } };
@@ -20,6 +20,9 @@ export async function modelesDaoRoutes(app: FastifyInstance): Promise<void> {
     if (!(await definirOrdre(Number(req.params.id), ent, req.body))) return reply.code(404).send(introuvable);
     return etatConformite(Number(req.params.id), ent);
   });
+  // Profil du DAO : corrections et validation (figé ensuite pour ce dossier)
+  app.put<P & { Body: Parameters<typeof majProfil>[2] }>('/api/marches/:id/conformite-dao/profil', async (req, reply) =>
+    (await majProfil(Number(req.params.id), entrepriseCourante(req), req.body ?? {})) ?? reply.code(404).send(introuvable));
   app.put<P & { Body: { modele?: string | null } }>('/api/marches/:id/conformite-dao/modele-cv', async (req, reply) => {
     const t = req.body?.modele ?? null;
     if (t !== null && (typeof t !== 'string' || t.length > 20000)) return reply.code(400).send({ erreur: 'Modèle invalide (20 000 caractères maximum).' });

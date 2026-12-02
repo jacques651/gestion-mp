@@ -1,5 +1,5 @@
 // Étape 4 · Détail marché : dossier final en un seul PDF par offre, exemplaire ORIGINAL ou COPIE
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookCopy, Loader2 } from 'lucide-react';
 import { lireJson } from '@frontend/lib/http';
 
@@ -11,6 +11,9 @@ export function DossierFinal({ marcheId, lieu, onErreur, sansOffreFinanciere = f
   const [info, setInfo] = useState<string | null>(null);
   // Mode « emplacements » : pages « INSÉRER ICI » à la place des documents externes (insertion manuelle des originaux)
   const [emplacements, setEmplacements] = useState(false);
+  // Profil du DAO : nombre de copies demandé (IC 15.7)
+  const [copies, setCopies] = useState<number | null>(null);
+  useEffect(() => { fetch(`/api/marches/${marcheId}/conformite-dao`).then((r) => (r.ok ? r.json() : null)).then((e) => setCopies(e?.profil?.copies?.valeur ?? null)).catch(() => undefined); }, [marcheId]);
 
   async function telecharger(offre: Offre, exemplaire: Exemplaire) {
     setEnCours(`${offre}-${exemplaire}`);
@@ -48,6 +51,7 @@ export function DossierFinal({ marcheId, lieu, onErreur, sansOffreFinanciere = f
         ))}
       </div>
       <div className="flex flex-wrap gap-2">{/* Projet · une AMI n'a pas d'offre financière */}{(sansOffreFinanciere ? (['TECHNIQUE'] as const) : (['TECHNIQUE', 'FINANCIERE'] as const)).flatMap((o) => (['ORIGINAL', 'COPIE'] as const).map((e) => bouton(o, e)))}</div>
+      {copies !== null && <p className="text-sm">Le DAO demande <b>l’original et {copies} copie{copies > 1 ? 's' : ''}</b> : imprimez l’exemplaire COPIE {copies} fois.</p>}
       {info && <p role="status" className="text-sm text-orange-700 dark:text-orange-300">{info}</p>}
     </section>
   );

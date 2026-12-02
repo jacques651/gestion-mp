@@ -71,3 +71,29 @@ describe('Ordre des pièces du DAO', () => {
     expect(reordonnerSelonDao(s, (x) => x, [])).toEqual(s);
   });
 });
+
+describe('DAO type DGCMEF (IC 9.1)', () => {
+  it('habilitation, proposition technique dépliée, BPU puis devis, formulaires facultatifs', () => {
+    const t = `L’offre technique comprendra :
+la garantie de soumission ou la déclaration de soumission établie suivant les modèle fournis ;
+l’habilitation du signataire de l’offre à engager le soumissionnaire, conformément aux IC, s’il y a lieu ;
+le Formulaire de qualification établissant que le Candidat est qualifié ;
+la proposition technique, conformément la clause 10.1 des IC ;
+une attestation de situation fiscale ;
+L’offre financière comprendra :
+La lettre de soumission, datée et signée par la personne habilitée ;
+le bordereau des prix unitaires et le devis estimatif dans le cas d’un marché à prix unitaires, dûment rempli(s), daté(s) et signé(s) ;
+Formulaires de proposition technique
+Personnel affecté aux Travaux
+Matériel affecté aux Travaux
+Méthode de réalisation
+Programme/Calendrier de Mobilisation
+Autres
+Formulaire MTC`;
+    const o = extraireOrdreDao(t);
+    expect(o.technique).toEqual(['GARANTIE', 'PROCURATION', 'QUALIFICATION', 'PERSONNEL', 'MATERIEL', 'METHODOLOGIE', 'MOBILISATION', 'PIECES_ADMINISTRATIVES']);
+    expect(o.financiere).toEqual(['LETTRE_SOUMISSION', 'BPU', 'DQE']);
+    expect(o.mentions).toEqual([]);
+    expect(extraireOrdreDao(`${t}\nRenseignements sur les litiges en cours impliquant le soumissionnaire`).mentions).toEqual(['LITIGES']);
+  });
+});

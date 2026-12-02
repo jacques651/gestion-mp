@@ -8,17 +8,23 @@ const objet = (d: DonneesFormulaire) => d.marche.objetMarche.replace(/\s+/g, ' '
 
 /** Lettre d'engagement à respecter le Code d'éthique et de déontologie en matière de commande publique. */
 export function construireEngagement(d: DonneesFormulaire): Formulaire {
+  // DAO type (Section III) · Modèle d'engagement à respecter le Code d'éthique et de déontologie : texte repris tel quel
   const e = d.entreprise;
-  return { titre: 'LETTRE D’ENGAGEMENT À RESPECTER LE CODE D’ÉTHIQUE ET DE DÉONTOLOGIE EN MATIÈRE DE COMMANDE PUBLIQUE', paragraphes: [
-    `À l’attention de : la Personne Responsable de la Commande Publique de la ${autorite(d)}.`,
-    `Je soussigné(e), ${e.signataireNom?.trim() || '[nom du signataire]'}, agissant en qualité de ${e.qualiteSignataire?.trim() || '[qualité]'} de ${e.raisonSociale}, soumissionnaire au dossier cité en référence, m’engage, au nom de l’entreprise, à respecter les dispositions du Code d’éthique et de déontologie en matière de commande publique, notamment à :`,
-    '1. ne pas offrir, promettre ou accorder, directement ou par personne interposée, un avantage indu, pécuniaire ou autre, à toute personne intervenant dans la procédure de passation, de contrôle ou d’exécution du marché ;',
-    '2. ne pas participer à une entente ou à une pratique anticoncurrentielle, ni à une collusion avec d’autres soumissionnaires ;',
-    '3. fournir des informations et des pièces sincères et exactes, et ne pas produire de faux documents ;',
-    '4. déclarer toute situation de conflit d’intérêts dont l’entreprise aurait connaissance ;',
-    '5. respecter la confidentialité des informations reçues dans le cadre de la procédure ;',
-    '6. exécuter le marché, s’il nous est attribué, dans le respect des règles de l’art, des délais et des obligations sociales, fiscales et environnementales.',
-    'Je reconnais que tout manquement à ces engagements expose l’entreprise aux sanctions prévues par la réglementation de la commande publique, notamment le rejet de l’offre, la résiliation du marché et l’exclusion des procédures.',
+  return { titre: 'ENGAGEMENT À RESPECTER LE CODE D’ÉTHIQUE ET DE DÉONTOLOGIE EN MATIÈRE DE COMMANDE PUBLIQUE', paragraphes: [
+    `A : la Personne Responsable de la Commande Publique de la ${autorite(d)}`,
+    `Madame/Monsieur, Je soussigné(e), ${e.signataireNom?.trim() || '[nom et prénom]'}, agissant en qualité de ${(e.qualiteSignataire?.trim() || '[qualité]').replace(/^(le|la|l['’])\s*/i, '')} de ${e.raisonSociale}, déclare avoir pris connaissance et compris le sens et la portée des dispositions du code d'éthique et de déontologie en matière de commande publique adopté par le décret n° 2024-1600/PRES/PM/MEF du 18 décembre 2024 portant code d'éthique et de déontologie de la commande publique.`,
+    'Dans cet esprit, je m’engage à respecter toutes mes obligations dans le cadre de la présente procédure de commande publique et, en particulier, je m’engage formellement à :',
+    '- ne pas promettre, offrir ou accorder, directement ou indirectement, un avantage indu de toute nature en faveur d’une personne ou entité publique ou privée, afin qu’elle accomplisse ou s’abstienne d’accomplir un acte dans l’exercice de ses fonctions officielles ;',
+    '- ne pas commettre de manœuvre déloyale par action ou par omission, destinée à tromper délibérément l’autorité contractante, à lui dissimuler intentionnellement des éléments, à surprendre ou vicier son consentement ou à lui faire contourner des obligations légales et/ou violer ses règles internes afin d’obtenir un bénéfice illégitime ;',
+    '- ne pas commettre d’acte susceptible d’influencer le processus de passation de la commande publique et, notamment, aucune pratique anticoncurrentielle ayant pour objet ou pour effet d’empêcher, de limiter l’accès à la commande publique ou le libre exercice de la concurrence par d’autres entreprises ;',
+    '- respecter et faire respecter par l’ensemble des sous-traitants, les normes sociales reconnues par la communauté internationale parmi lesquelles figurent les conventions fondamentales de l’Organisation internationale du travail (OIT), en cohérence avec les lois et règlements applicables au Burkina Faso. Il s’agit notamment de l’interdiction du travail forcé, des pires formes de travail, du travail des enfants, du respect des règles relatives au personnel minimum exigé, de la liberté syndicale et du droit de négociation collective, du principe de non-discrimination, des règles relatives au salaire minimum légal, du paiement régulier des salaires, des règles concernant la santé, la sécurité au travail et la sécurité sociale, des règles fixant la durée maximale du travail et la rémunération des heures supplémentaires ;',
+    '- prévenir toute pratique d’exploitation, d’abus et de harcèlement sexuel, y compris par les sous-traitants ;',
+    '- respecter et faire respecter par l’ensemble des sous-traitants les normes environnementales reconnues par la communauté internationale parmi lesquelles figurent les conventions internationales pour la protection de l’environnement, en cohérence avec les lois et règlements applicables au Burkina Faso ;',
+    '- mettre en œuvre les mesures d’atténuation des risques de mauvaise gouvernance et mauvaises pratiques.',
+    'Je sais qu’à titre de sanction, je peux être écarté de toute participation à la commande publique. Je sais aussi que ces sanctions disciplinaires sont sans préjudice des sanctions pénales et autres sanctions administratives prévues par la réglementation en vigueur.',
+    'Veuillez agréer, Madame/Monsieur, l’assurance de ma considération distinguée.',
+    `Nom et prénom(s) : ${e.signataireNom?.trim() || ''}`,
+    `Entreprise représentée : ${e.raisonSociale}`,
   ] };
 }
 
@@ -125,4 +131,16 @@ function modeOperatoire(chapitre: string): string {
     case 6: return 'préparation des supports, pose des revêtements et application des peintures en couches successives après séchage, nettoyage final.';
     default: return 'fourniture, livraison et mise en place conformément au descriptif, contrôle de conformité et réception par le maître d’ouvrage.';
   }
+}
+
+/** DAO type · Programme / calendrier de mobilisation du personnel et du matériel (formulaire de proposition technique). */
+export function construireMobilisation(d: DonneesFormulaire, delaiJours: number | null): Formulaire {
+  const duree = delaiJours ? `${delaiJours} jours (toute la durée des travaux)` : 'Toute la durée des travaux';
+  const lignes = [
+    ...d.personnel.map((p) => ['Personnel', `${p.poste} : ${p.nom}`, 'Dès la notification de l’ordre de service (J0)', duree]),
+    ...(d.materiel ?? []).filter((m) => m.description && m.description !== 'À compléter').map((m) => ['Matériel', `${m.description}${m.quantite ? ` (${m.quantite})` : ''}`, 'Installation de chantier (J0 à J+7)', duree]),
+  ];
+  return { titre: 'PROGRAMME / CALENDRIER DE MOBILISATION DU PERSONNEL ET DU MATÉRIEL', paragraphes: [
+    'Le personnel et le matériel ci-dessous seront mobilisés sur le chantier selon le calendrier suivant, à compter de l’ordre de service de démarrage des travaux.',
+  ], tableau: { entetes: ['Moyen', 'Désignation', 'Date de mobilisation', 'Durée d’affectation'], largeurs: [0.12, 0.42, 0.24, 0.22], lignes: lignes.length ? lignes : [['', 'À compléter', '', '']] } };
 }

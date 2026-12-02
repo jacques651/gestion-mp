@@ -1,5 +1,5 @@
 // Partie 7.2 — Validité des pièces SECOP et complétude du dossier administratif
-import { TYPES_PIECE, type StatutPiece, type TypePiece } from '@domain/entities/PieceSecop';
+import { PIECES_EXIGEES, type StatutPiece, type TypePiece } from '@domain/entities/PieceSecop';
 
 /** Délai d'alerte avant expiration (jours). */
 export const SEUIL_ALERTE_EXPIRATION_JOURS = 30;
@@ -37,7 +37,7 @@ export function verifierDossierComplet(
   pieces: { typePiece: TypePiece; dateExpiration: string }[],
   dateReference: string
 ): { complet: boolean; manquantes: TypePiece[] } {
-  const manquantes = TYPES_PIECE.filter(
+  const manquantes = PIECES_EXIGEES.filter(
     (type) => !pieces.some((p) => p.typePiece === type && joursEntre(dateReference, p.dateExpiration) >= 0)
   );
   return { complet: manquantes.length === 0, manquantes };
@@ -67,7 +67,7 @@ export function verifierDossier(
 ): VerificationDossier {
   const piecesManquantes: TypePiece[] = [];
   const piecesExpirees: TypePiece[] = [];
-  for (const type of TYPES_PIECE) {
+  for (const type of PIECES_EXIGEES) {
     const duType = pieces.filter((p) => p.typePiece === type);
     if (duType.length === 0) piecesManquantes.push(type);
     else if (!duType.some((p) => joursEntre(dateLimiteDepot, p.dateExpiration) >= 0)) piecesExpirees.push(type);

@@ -5,7 +5,7 @@ import { etatDonneesRequises, type FaitsDossier } from '@domain/rules';
 const complet: FaitsDossier = {
   nombreMarches: 2, epicentreReference: 'OUAGADOUGOU', annee: 2026,
   versionsMercuriale: [{ epicentre: 'OUAGADOUGOU', anneeVersion: 2026 }],
-  pieces: (['ASF', 'CNSS', 'ANPE', 'ATT_SOU'] as const).map((typePiece) => ({ typePiece, dateExpiration: '2027-01-01' })),
+  pieces: (['ASF', 'CNSS', 'AJE', 'DRTSS', 'RCCM', 'CNF'] as const).map((typePiece) => ({ typePiece, dateExpiration: '2027-01-01' })),
   dateReference: '2026-11-22',
   entreprise: { ifu: '00012345A', rccm: 'BF-OUA-2020-B-123', adresse: '01 BP 100 Ouagadougou' },
 };

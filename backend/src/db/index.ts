@@ -316,6 +316,18 @@ const SCHEMA_SQL = `
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS modele_cv TEXT;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS cv_saisies TEXT;
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS ordre_dao TEXT;
+    -- Profil du DAO (pièces, garanties, critères, formulaires), validé puis figé avec le dossier
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS profil_dao TEXT;
+    -- Bibliothèque des modèles de DAO rencontrés (par entreprise)
+    CREATE TABLE IF NOT EXISTS modeles_dao (
+      id SERIAL PRIMARY KEY,
+      entreprise_id INTEGER NOT NULL REFERENCES entreprises(id),
+      marche_id INTEGER REFERENCES marches(id) ON DELETE SET NULL,
+      autorite VARCHAR(255) NOT NULL,
+      numero_dao VARCHAR(100),
+      signature TEXT NOT NULL,
+      cree_le TIMESTAMP NOT NULL DEFAULT NOW()
+    );
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS type_procedure VARCHAR(10);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS procedure_autre VARCHAR(100);
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS nature_marche VARCHAR(20);

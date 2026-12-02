@@ -91,4 +91,23 @@ describe('Conformité au DAO', () => {
     const pdf = t.ok ? t.pdf.toString('latin1') : '';
     expect(pdf.length).toBeGreaterThan(1000);
   });
+  it('profil du DAO : validation, postes et matériel exigés remplis, mention sur la page de garde, colonnes du DAO', async () => {
+    const fs2 = await import('node:fs');
+    const { extraireProfilDao } = await import('@domain/utils/profil-dao');
+    const profil = extraireProfilDao(fs2.readFileSync(new URL('../../../../shared/domain/utils/__tests__/fixtures/dao-dpx-extraits.txt', import.meta.url), 'utf8'));
+    const dbMod = await import('@backend/db/index');
+    const s = await import('@backend/db/schema');
+    const { eq } = await import('drizzle-orm');
+    await dbMod.db.update(s.marches).set({ profilDao: JSON.stringify(profil) }).where(eq(s.marches.id, marcheId));
+    expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/conformite-dao` })).json().profil.copies.valeur).toBe(2);
+    const r = (await app.inject({ method: 'PUT', url: `/api/marches/${marcheId}/conformite-dao/profil`, payload: { copies: 3, valide: true } })).json();
+    expect(r.profil).toMatchObject({ valide: true, copies: { valeur: 3 } });
+    expect((await app.inject({ method: 'PUT', url: `/api/marches/${marcheId}/conformite-dao/profil`, payload: { valide: true }, headers: en(b) })).statusCode).toBe(404);
+    const { listerPostes } = await import('@backend/services/controles-technique.service');
+    expect((await listerPostes(marcheId, a)).map((x) => x.poste)).toContain('Chef de chantier BTP');
+    const { tableauMaterielMarche } = await import('@backend/services/references.service');
+    expect((await tableauMaterielMarche(marcheId, a))!.exige.length).toBe(6);
+    const { genererFormulairesPdf } = await import('@backend/services/formulaires.service');
+    expect((await genererFormulairesPdf(marcheId, a, ['PLAN_CHARGE']))!.subarray(0, 5).toString()).toBe('%PDF-');
+  });
 });

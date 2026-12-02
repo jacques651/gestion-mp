@@ -27,6 +27,8 @@ export interface FaitsDossier {
   entreprise: { ifu?: string | null; rccm?: string | null; adresse?: string | null; aUnLogo?: boolean } | null;
   /** Partie 6 · Nombre d'experts saisis (non fourni : module considéré comme indisponible) */
   nombreExperts?: number;
+  /** Références (marchés similaires) saisies ; absent : module non branché */
+  nombreReferences?: number;
 }
 
 export interface EtatDonneesRequises { elements: DonneeRequise[]; prets: number; total: number }
@@ -78,9 +80,15 @@ export function etatDonneesRequises(f: FaitsDossier): EtatDonneesRequises {
       detail: f.nombreExperts > 0 ? `${f.nombreExperts} expert(s) saisi(s) : un CV par expert dans l’enveloppe B.` : 'Aucun expert saisi.',
       lien: '/experts', action: 'Ajouter un expert',
     },
-    {
+    // Module Références disponible : nombre de marchés similaires saisis
+    f.nombreReferences === undefined ? {
       cle: 'references', titre: 'Références', description: 'Au moins un marché similaire déjà exécuté (attestations de bonne fin).',
       statut: 'A_VENIR', detail: 'Module Références prévu dans une prochaine version.', lien: null, action: 'Bientôt disponible',
+    } : {
+      cle: 'references', titre: 'Références', description: 'Au moins un marché similaire déjà exécuté (attestations de bonne fin).',
+      statut: f.nombreReferences > 0 ? 'PRESENT' : 'MANQUANT',
+      detail: f.nombreReferences > 0 ? `${f.nombreReferences} référence(s) saisie(s), classées par domaine.` : 'Aucune référence saisie.',
+      lien: '/marches-similaires', action: 'Ajouter des références',
     },
   ];
   const comptes = elements.filter((e) => e.statut !== 'A_VENIR');

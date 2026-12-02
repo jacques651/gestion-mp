@@ -2,7 +2,12 @@
 // ordre des pièces de l'offre (détecté puis ajustable). Isolation : tout passe par (marcheId, entrepriseId).
 import { and, eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
-import { marches } from '@backend/db/schema';
+import { marches, modelesDao } from '@backend/db/schema';
+import { comparerSignatures, extraireProfilDao, type ChampProfil, type ProfilDao } from '@domain/utils/profil-dao';
+import { ajouterPoste, listerPostes } from '@backend/services/controles-technique.service';
+import { tableauMaterielMarche, enregistrerMaterielExige } from '@backend/services/references.service';
+import { desc, ne } from 'drizzle-orm';
+import { garantieDuLot as garantieDuLotMarche, nombreDans } from '@domain/utils/profil-dao';
 import { champsModele, champsManquants, exclusParDefaut, extraireModeleLettre, rendreLettreDao, type SaisieLettreDao } from '@domain/utils/lettre-modele-dao';
 import { extraireModeleCv, extraireOrdreDao, proposerValeurCv, type OrdreDao } from '@domain/utils/modeles-dao';
 import { definirModele, pdfModeleDao, texteDao } from '@backend/services/lettre-dao.service';
@@ -16,12 +21,23 @@ async function ligne(marcheId: number, entrepriseId: number) {
   return m ?? null;
 }
 
-export interface EtatConformite { aUnDao: boolean; lettre: boolean; cv: boolean; ordre: OrdreDao }
+export interface ComparaisonModele { reference: string; ajoutes: string[]; retires: string[] }
+export interface EtatConformite { aUnDao: boolean; lettre: boolean; cv: boolean; ordre: OrdreDao; profil: ProfilDao | null; comparaison: ComparaisonModele | null }
+
+/** Comparaison avec le dernier modèle de DAO connu de l'entreprise (même autorité de préférence). */
+async function comparer(marcheId: number, entrepriseId: number, autorite: string, signature: string[]): Promise<ComparaisonModele | null> {
+  const autres = await db.select().from(modelesDao).where(and(eq(modelesDao.entrepriseId, entrepriseId), ne(modelesDao.marcheId, marcheId))).orderBy(desc(modelesDao.creeLe)).limit(50);
+  const ref = autres.find((x) => x.autorite === autorite) ?? autres[0];
+  if (!ref) return null;
+  return { reference: `${ref.numeroDao ?? 'DAO'} (${ref.autorite})`, ...comparerSignatures(signature, json<string[]>(ref.signature, [])) };
+}
 
 export async function etatConformite(marcheId: number, entrepriseId: number): Promise<EtatConformite | null> {
   const m = await ligne(marcheId, entrepriseId);
   if (!m) return null;
-  return { aUnDao: !!m.daoFichier, lettre: !!m.modeleLettre, cv: !!m.modeleCv, ordre: json<OrdreDao>(m.ordreDao, { technique: [], financiere: [] }) };
+  const profil = json<ProfilDao | null>(m.profilDao, null);
+  return { aUnDao: !!m.daoFichier, lettre: !!m.modeleLettre, cv: !!m.modeleCv, ordre: json<OrdreDao>(m.ordreDao, { technique: [], financiere: [] }), profil,
+    comparaison: profil ? await comparer(marcheId, entrepriseId, m.autoriteContractante, profil.signature) : null };
 }
 
 /** Lit le DAO conservé : modèle de lettre (s'il manque), modèle de CV, ordre des pièces. */
@@ -33,18 +49,77 @@ export async function lireDao(marcheId: number, entrepriseId: number): Promise<E
   if (!m.modeleLettre) { const l = extraireModeleLettre(texte); if (l) await definirModele(marcheId, entrepriseId, l); }
   const cv = extraireModeleCv(texte);
   const ordre = extraireOrdreDao(texte);
-  await db.update(marches).set({ ...(cv ? { modeleCv: cv } : {}), ordreDao: JSON.stringify(ordre) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  // Profil du DAO : relu (non validé) tant que l'utilisateur ne l'a pas validé
+  const ancien = json<ProfilDao | null>(m.profilDao, null);
+  const profil = ancien?.valide ? ancien : extraireProfilDao(texte);
+  await db.update(marches).set({ ...(cv ? { modeleCv: cv } : {}), ordreDao: JSON.stringify(ordre), profilDao: JSON.stringify(profil) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  // Bibliothèque : une entrée par dossier
+  const [deja] = await db.select({ id: modelesDao.id }).from(modelesDao).where(and(eq(modelesDao.entrepriseId, entrepriseId), eq(modelesDao.marcheId, marcheId)));
+  if (!deja) await db.insert(modelesDao).values({ entrepriseId, marcheId, autorite: m.autoriteContractante.slice(0, 255), numeroDao: m.numeroDao.slice(0, 100), signature: JSON.stringify(profil.signature) });
+  await appliquerProfil(marcheId, entrepriseId, profil);
+  return etatConformite(marcheId, entrepriseId);
+}
+
+/**
+ * Le profil alimente le dossier : postes exigés (personnel clé), matériel exigé, montant de la garantie du lot.
+ * Rien n'est écrasé : seuls les éléments encore vides sont remplis.
+ */
+export async function appliquerProfil(marcheId: number, entrepriseId: number, p: ProfilDao): Promise<void> {
+  const m = await ligne(marcheId, entrepriseId);
+  if (!m) return;
+  if (p.personnel.valeur.length && !(await listerPostes(marcheId, entrepriseId)).length) {
+    for (const x of p.personnel.valeur) for (let i = 0; i < Math.max(1, Math.min(x.nombre, 10)); i++) {
+      await ajouterPoste(marcheId, x.poste, [x.qualification, x.experienceAnnees ? `${x.experienceAnnees} ans d’expérience` : '', x.similaires ? `${x.similaires} travaux similaires` : ''].filter(Boolean).join(' · ') || null);
+    }
+  }
+  if (p.materiel.valeur.length && !(await tableauMaterielMarche(marcheId, entrepriseId))?.exige.length) {
+    await enregistrerMaterielExige(marcheId, entrepriseId, p.materiel.valeur.map((x) => ({ designation: x.designation, quantite: nombreDans(x.nombre) ?? 1 })));
+  }
+  const garantie = garantieDuLotMarche(p, m.lot);
+  if (garantie && !(Number(m.montantCautionExige) > 0)) {
+    await db.update(marches).set({ montantCautionExige: String(garantie) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  }
+}
+
+/** Profil corrigé ou validé par l'utilisateur (champs simples) ; la validation le fige pour ce dossier. */
+export async function majProfil(marcheId: number, entrepriseId: number, d: Partial<{ copies: number | null; mentionEnveloppe: string | null; adresseDepot: string | null; agrement: string | null; validiteJours: number | null; garanties: { lot: string; montant: number }[]; valide: boolean }>): Promise<EtatConformite | null> {
+  const m = await ligne(marcheId, entrepriseId);
+  if (!m) return null;
+  const p = json<ProfilDao | null>(m.profilDao, null);
+  if (!p) return etatConformite(marcheId, entrepriseId);
+  const corrige = <T>(c: ChampProfil<T>, v: T | undefined): ChampProfil<T> => (v === undefined ? c : { ...c, valeur: v, statut: 'TROUVE', source: c.source ?? 'Saisi' });
+  const texte = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 600) || null : v === null ? null : undefined);
+  const entier = (v: unknown) => (v === null ? null : Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000 ? (v as number) : undefined);
+  const nouveau: ProfilDao = {
+    ...p,
+    copies: corrige(p.copies, entier(d.copies)),
+    mentionEnveloppe: corrige(p.mentionEnveloppe, texte(d.mentionEnveloppe) as string | null | undefined),
+    adresseDepot: corrige(p.adresseDepot, texte(d.adresseDepot) as string | null | undefined),
+    agrement: corrige(p.agrement, texte(d.agrement) as string | null | undefined),
+    validiteJours: corrige(p.validiteJours, entier(d.validiteJours)),
+    garanties: Array.isArray(d.garanties) ? corrige(p.garanties, d.garanties.filter((g) => g && typeof g.lot === 'string' && Number(g.montant) > 0).map((g) => ({ lot: g.lot.slice(0, 30), montant: Math.round(Number(g.montant)) })).slice(0, 20)) : p.garanties,
+    valide: typeof d.valide === 'boolean' ? d.valide : p.valide,
+  };
+  await db.update(marches).set({ profilDao: JSON.stringify(nouveau) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  if (nouveau.valide) await appliquerProfil(marcheId, entrepriseId, nouveau);
   return etatConformite(marcheId, entrepriseId);
 }
 
 const RUBRIQUE = /^[A-Z_]{2,30}$/;
 export async function definirOrdre(marcheId: number, entrepriseId: number, o: OrdreDao): Promise<boolean> {
   const propre = (l: unknown) => (Array.isArray(l) ? [...new Set(l.filter((x): x is string => typeof x === 'string' && RUBRIQUE.test(x)))].slice(0, 40) : []);
-  return (await db.update(marches).set({ ordreDao: JSON.stringify({ technique: propre(o?.technique), financiere: propre(o?.financiere) }) })
+  // Les formulaires demandés par le DAO (mentions) sont conservés quand l'ordre est ajusté à la main
+  const mentions = (await etatConformite(marcheId, entrepriseId))?.ordre.mentions;
+  return (await db.update(marches).set({ ordreDao: JSON.stringify({ technique: propre(o?.technique), financiere: propre(o?.financiere), ...(mentions ? { mentions } : {}) }) })
     .where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId))).returning({ id: marches.id })).length > 0;
 }
 
-export async function ordreDao(marcheId: number, entrepriseId: number): Promise<OrdreDao> {
+/** Ordre du DAO ; avec auto : le DAO conservé est lu une première fois s'il ne l'a jamais été. */
+export async function ordreDao(marcheId: number, entrepriseId: number, auto = false): Promise<OrdreDao> {
+  if (auto) {
+    const m = await ligne(marcheId, entrepriseId);
+    if (m && m.ordreDao === null && m.daoFichier) { try { await lireDao(marcheId, entrepriseId); } catch { /* DAO illisible : ordre par défaut */ } }
+  }
   return (await etatConformite(marcheId, entrepriseId))?.ordre ?? { technique: [], financiere: [] };
 }
 

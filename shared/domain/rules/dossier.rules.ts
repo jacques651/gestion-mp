@@ -1,7 +1,7 @@
 // Étape 1 (checklist du dossier) · Pièces attendues d'un dossier de soumission et statut calculé en continu
 // Structure tirée des dossiers AGRIDI : pages de garde, pièces administratives, garanties, formulaires,
 // personnel, matériel, pièces de l'entreprise, pièces externes, offre financière.
-import { LIBELLES_PIECE, TYPES_PIECE, type TypePiece } from '@domain/entities/PieceSecop';
+import { LIBELLES_PIECE, PIECES_EXIGEES, type TypePiece } from '@domain/entities/PieceSecop';
 import { pieceExigee, type ContexteProjet } from '@domain/rules/procedure.rules';
 import { DELAI_COURT_JOURS } from '@domain/utils/planning';
 
@@ -28,7 +28,7 @@ export const PIECES_DOSSIER: DefinitionPiece[] = [
   { code: 'DAO', partie: 'EXTERNES', libelle: 'DAO du dossier', nature: 'GENEREE' },
   { code: 'GARDE_TECHNIQUE', partie: 'GARDE', libelle: 'Page de garde · offre technique', nature: 'GENEREE', lien: '/page-de-garde' },
   { code: 'GARDE_FINANCIERE', partie: 'GARDE', libelle: 'Page de garde · offre financière', nature: 'GENEREE', lien: '/page-de-garde' },
-  ...TYPES_PIECE.map((t) => ({ code: `SECOP_${t}`, partie: 'ADMINISTRATIF' as const, libelle: LIBELLES_PIECE[t], nature: 'GENEREE' as const, lien: '/secop' })),
+  ...PIECES_EXIGEES.map((t) => ({ code: `SECOP_${t}`, partie: 'ADMINISTRATIF' as const, libelle: LIBELLES_PIECE[t], nature: 'GENEREE' as const, lien: '/secop' })),
   { code: 'GARANTIE', partie: 'GARANTIE', libelle: 'Garantie de soumission (caution ou déclaration signée)', nature: 'JOINTE' },
   { code: 'FORM_RENSEIGNEMENTS', partie: 'FORMULAIRES', libelle: 'Renseignements sur la société', nature: 'GENEREE', lien: '/parametres/entreprise' },
   { code: 'FORM_QUALIFICATION', partie: 'FORMULAIRES', libelle: 'Formulaire de qualification', nature: 'GENEREE', lien: '/parametres/entreprise' },

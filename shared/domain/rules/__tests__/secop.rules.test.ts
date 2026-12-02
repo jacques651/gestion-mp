@@ -29,16 +29,18 @@ describe('verifierDossierComplet', () => {
     { typePiece: 'ASF' as const, dateExpiration: '2027-01-01' },
     { typePiece: 'CNSS' as const, dateExpiration: '2026-11-01' }, // expirée
     { typePiece: 'CNSS' as const, dateExpiration: '2027-02-01' }, // renouvelée
-    { typePiece: 'ANPE' as const, dateExpiration: '2026-12-01' },
+    { typePiece: 'AJE' as const, dateExpiration: '2026-12-01' },
+    { typePiece: 'DRTSS' as const, dateExpiration: '2027-06-01' },
+    { typePiece: 'RCCM' as const, dateExpiration: '2099-12-31' },
   ];
   it('signale les pièces manquantes à la date de dépôt', () => {
-    expect(verifierDossierComplet(pieces, '2026-11-20')).toEqual({ complet: false, manquantes: ['ATT_SOU'] });
+    expect(verifierDossierComplet(pieces, '2026-11-20')).toEqual({ complet: false, manquantes: ['CNF'] });
   });
   it('une pièce expirée avant la date de dépôt ne compte pas', () => {
-    expect(verifierDossierComplet(pieces, '2026-12-15').manquantes).toEqual(['ANPE', 'ATT_SOU']);
+    expect(verifierDossierComplet(pieces, '2026-12-15').manquantes).toEqual(['AJE', 'CNF']);
   });
   it('dossier complet', () => {
-    const tous = [...pieces, { typePiece: 'ATT_SOU' as const, dateExpiration: '2027-01-01' }];
+    const tous = [...pieces, { typePiece: 'CNF' as const, dateExpiration: '2027-01-01' }];
     expect(verifierDossierComplet(tous, '2026-11-20').complet).toBe(true);
   });
 });
@@ -47,15 +49,17 @@ describe('verifierDossier (date limite du marché)', () => {
   const complet = [
     { typePiece: 'ASF' as const, dateExpiration: '2027-01-01' },
     { typePiece: 'CNSS' as const, dateExpiration: '2026-12-15' },
-    { typePiece: 'ANPE' as const, dateExpiration: '2027-03-01' },
-    { typePiece: 'ATT_SOU' as const, dateExpiration: '2026-12-31' },
+    { typePiece: 'AJE' as const, dateExpiration: '2027-03-01' },
+    { typePiece: 'DRTSS' as const, dateExpiration: '2027-03-01' },
+    { typePiece: 'RCCM' as const, dateExpiration: '2099-12-31' },
+    { typePiece: 'CNF' as const, dateExpiration: '2026-12-31' },
   ];
   it('cas complet', () => {
     expect(verifierDossier(complet, '2026-12-15')).toEqual({ complet: true, piecesManquantes: [], piecesExpirees: [] });
   });
   it('cas pièce manquante', () => {
-    const r = verifierDossier(complet.filter((p) => p.typePiece !== 'ANPE'), '2026-12-01');
-    expect(r).toEqual({ complet: false, piecesManquantes: ['ANPE'], piecesExpirees: [] });
+    const r = verifierDossier(complet.filter((p) => p.typePiece !== 'AJE'), '2026-12-01');
+    expect(r).toEqual({ complet: false, piecesManquantes: ['AJE'], piecesExpirees: [] });
   });
   it('cas pièce expirée à la date limite (même si valide aujourd\'hui)', () => {
     const r = verifierDossier(complet, '2026-12-16');

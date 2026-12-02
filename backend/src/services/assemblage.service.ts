@@ -11,7 +11,7 @@ import { PDFDocument as PdfLib, StandardFonts, rgb } from 'pdf-lib';
 import { eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { piecesDossier } from '@backend/db/schema';
-import { LIBELLES_PIECE, TYPES_PIECE } from '@domain/entities';
+import { LIBELLES_PIECE, PIECES_EXIGEES } from '@domain/entities';
 import { MOIS_FR } from '@domain/utils/lettrePartie5';
 import { lotCourt, type CodeFormulaire } from '@domain/utils/formulaires';
 import { getMarcheById } from '@backend/services/marche.service';
@@ -242,7 +242,7 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     const pieces = await listerPieces(entrepriseId);
     const dateLimite = dateReference(m.dateLimiteDepot);
     const admin: Morceau[] = [];
-    for (const t of TYPES_PIECE) {
+    for (const t of PIECES_EXIGEES) {
       const p = pieces.filter((x) => x.typePiece === t && x.dateExpiration >= dateLimite && x.aUnFichier).sort((a, b) => b.dateExpiration.localeCompare(a.dateExpiration))[0];
       admin.push(externe((p && lireFichier(await cheminFichierPiece(p.id, entrepriseId))) || null, LIBELLES_PIECE[t]));
     }
@@ -296,6 +296,10 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
   };
   const procurationRequise = () => !!entreprise.mandataireNom?.trim() || saisie('PROCURATION')?.statut === 'JOINTE';
 
+  // Ordre et formulaires établis par le DAO : lu automatiquement la première fois (le DAO est le guide)
+  const ordre = await lireOrdreDao(marcheId, entrepriseId, true);
+  /** Formulaire facultatif repris seulement si le DAO le demande (DAO non lu : repris) */
+  const prevu = (code: string) => !ordre.mentions || ordre.mentions.includes(code);
   const sections: Section[] = [];
   // Demande de prix (DPX) : ordre du dossier type DPX (lettre de soumission dans l'offre financière)
   // Type non renseigné : on se fie au numéro du dossier (ex. « DPX N°2026-003/… »)
@@ -321,6 +325,7 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
       ['PROVENANCE_MATERIAUX', 'FICHE DE PROVENANCE DES MATÉRIAUX À METTRE EN ŒUVRE'],
     ] as const) {
       if (code === 'PROVENANCE_MATERIAUX' && !exigee('PROVENANCE_MATERIAUX')) continue;
+      if (!prevu(code)) continue;
       sections.push({ titre, morceaux: [await formulaires([code])] });
     }
     sections.push({ titre: 'PIÈCES ADMINISTRATIVES', morceaux: await piecesAdministratives() });
@@ -331,20 +336,22 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     if (exigee('AUTORISATION_FABRICANT')) techniques.push(jointe('AUTORISATION_FABRICANT', 'Autorisation du fabricant'));
     sections.push({ titre: 'PIÈCES TECHNIQUES', morceaux: techniques });
     await ajouterDocument('PLANNING', `PLANNING D’EXÉCUTION${suffixe}`);
+    await ajouterDocument('MOBILISATION', `PROGRAMME / CALENDRIER DE MOBILISATION${suffixe}`);
     sections.push({ titre: `PERSONNEL AFFECTÉ POUR LES TRAVAUX${suffixe}`, morceaux: await personnelAffecte() });
     if (exigee('MATERIEL')) sections.push({ titre: `MATÉRIEL AFFECTÉ POUR LES TRAVAUX${suffixe}`, morceaux: await materielAffecte() });
     await ajouterDocument('METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION');
     // Dossier modèle · organisation des travaux sur le site et méthodologie ESSS
     await ajouterDocument('ORGANISATION_TRAVAUX', 'ORGANISATION DES TRAVAUX SUR LE SITE');
-    await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
+    if (prevu('METHODOLOGIE_ESSS')) await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
     ajouterJointe('PLANS', 'PLANS', 'Plans');
   } else if (offre === 'FINANCIERE' && ordreDpx) {
     const { dqe, bpu } = await bordereaux();
     if (!dqe.ok) return dqe;
     if (!bpu.ok) return bpu;
     sections.push({ titre: 'LETTRE DE SOUMISSION', morceaux: [await lettreSoumission()] });
-    sections.push({ titre: `DEVIS QUANTITATIF ET ESTIMATIF${suffixe}`, morceaux: [{ pdf: dqe.pdf, signer: true }] });
+    // DAO type, IC 9.1 : la lettre, puis le bordereau des prix unitaires et le devis estimatif
     sections.push({ titre: `BORDEREAU DES PRIX UNITAIRES${suffixe}`, morceaux: [{ pdf: bpu.pdf, signer: true }] });
+    sections.push({ titre: `DEVIS QUANTITATIF ET ESTIMATIF${suffixe}`, morceaux: [{ pdf: dqe.pdf, signer: true }] });
     // Fournitures : pro forma et liste de livraison, si le marché les exige
     await ajouterDocument('PROFORMA', 'FACTURE PRO FORMA');
     await ajouterDocument('LISTE_FOURNITURES', 'LISTE DES FOURNITURES ET CALENDRIER DE LIVRAISON');
@@ -352,7 +359,7 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     // Ordre du schéma de l'offre technique (autres procédures)
     ajouterJointe('RECU_ACHAT', `REÇU D’ACHAT DU DOSSIER${suffixe}`, 'Reçu d’achat du DAO');
     await ajouterDocument('PRESENTATION', 'PRÉSENTATION DE L’ENTREPRISE');
-    sections.push({ titre: `FORMULAIRE D’IDENTIFICATION DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'EMPLOI_EN_COURS', 'SOUS_TRAITANCE', 'BANQUES', ...(exigee('PROVENANCE_MATERIAUX') ? ['PROVENANCE_MATERIAUX' as const] : [])])] });
+    sections.push({ titre: `FORMULAIRE D’IDENTIFICATION DE ${entreprise.raisonSociale.toUpperCase()}`, morceaux: [await formulaires([...(['RENSEIGNEMENTS', 'QUALIFICATION', 'PLAN_CHARGE', 'MARCHES_RESILIES', 'LITIGES', 'EMPLOI_EN_COURS', 'SOUS_TRAITANCE', 'BANQUES'] as const).filter((c) => prevu(c)), ...(exigee('PROVENANCE_MATERIAUX') && prevu('PROVENANCE_MATERIAUX') ? ['PROVENANCE_MATERIAUX' as const] : [])])] });
     await ajouterDocument('ACCORD_GROUPEMENT', 'ACCORD DE GROUPEMENT');
     if (exigee('GARANTIE')) sections.push({ titre: `GARANTIE DE SOUMISSION${suffixe}`, morceaux: [await formulaires(['DECLARATION_GARANTIE']), jointe('GARANTIE', 'Garantie de soumission (caution ou déclaration signée)')] });
     if (exigee('LETTRE_SOUMISSION')) sections.push({ titre: 'LETTRE DE SOUMISSION', morceaux: [await lettreSoumission()] });
@@ -362,9 +369,10 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
     if (exigee('FICHES_TECHNIQUES')) sections.push({ titre: 'FICHES TECHNIQUES', morceaux: await fichesTechniques() });
     ajouterJointe('AUTORISATION_FABRICANT', 'AUTORISATION DU FABRICANT', 'Autorisation du fabricant');
     await ajouterDocument('PLANNING', `PLANNING D’EXÉCUTION${suffixe}`);
+    await ajouterDocument('MOBILISATION', `PROGRAMME / CALENDRIER DE MOBILISATION${suffixe}`);
     await ajouterDocument('METHODOLOGIE', 'MÉTHODOLOGIE D’EXÉCUTION');
     await ajouterDocument('ORGANISATION_TRAVAUX', 'ORGANISATION DES TRAVAUX SUR LE SITE');
-    await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
+    if (prevu('METHODOLOGIE_ESSS')) await ajouterDocument('METHODOLOGIE_ESSS', 'MÉTHODOLOGIE ENVIRONNEMENT-SANTÉ-SÉCURITÉ SOCIALE (ESSS)');
     if (exigee('MATERIEL')) sections.push({ titre: `MATÉRIELS${suffixe}`, morceaux: await materielAffecte() });
     sections.push({ titre: `PERSONNEL${suffixe}`, morceaux: await personnelAffecte() });
     sections.push({ titre: 'MARCHÉS SIMILAIRES', morceaux: [await formulaires(['MARCHES_SIMILAIRES'])] });
@@ -383,7 +391,6 @@ export async function assemblerDossier(marcheId: number, entrepriseId: number, o
   }
 
   // Ordre établi par le DAO (lu dans le dossier ou ajusté) : les rubriques reconnues prennent cet ordre
-  const ordre = await lireOrdreDao(marcheId, entrepriseId);
   const tries = reordonnerSelonDao(sections, (x) => x.titre, offre === 'TECHNIQUE' ? ordre.technique : ordre.financiere);
   sections.splice(0, sections.length, ...tries);
 

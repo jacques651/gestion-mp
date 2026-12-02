@@ -8,13 +8,14 @@ import { listerVersions } from '@backend/services/mercuriale.service';
 import { listerPieces } from '@backend/services/secop.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { listerExperts } from '@backend/services/experts.service';
+import { listerSimilaires } from '@backend/services/references.service';
 
 export async function donneesRequisesRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/donnees-requises', async (req) => {
     const entrepriseId = entrepriseCourante(req);
     // Isolation : uniquement les marchés, pièces et la fiche de l'entreprise de l'utilisateur
-    const [marches, versions, pieces, entreprise, lesExperts] = await Promise.all([
-      getMarches(entrepriseId), listerVersions(), listerPieces(entrepriseId), getEntreprise(entrepriseId), listerExperts(entrepriseId),
+    const [marches, versions, pieces, entreprise, lesExperts, references] = await Promise.all([
+      getMarches(entrepriseId), listerVersions(), listerPieces(entrepriseId), getEntreprise(entrepriseId), listerExperts(entrepriseId), listerSimilaires(entrepriseId),
     ]);
     // Référence : le marché le plus récent (épicentre, année de sa date limite), sinon Ouagadougou et l'année en cours
     const recent = [...marches].sort((a, b) => (b.dateLimiteDepot ?? '').localeCompare(a.dateLimiteDepot ?? ''))[0];
@@ -27,6 +28,7 @@ export async function donneesRequisesRoutes(app: FastifyInstance): Promise<void>
       dateReference: aujourdhuiISO(),
       entreprise,
       nombreExperts: lesExperts.length,
+      nombreReferences: references.length,
     });
   });
 }

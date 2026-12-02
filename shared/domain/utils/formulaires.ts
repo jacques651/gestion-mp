@@ -29,6 +29,8 @@ export interface DonneesFormulaire {
   neant: string[];
   /** Étape 4 · Matériel proposé (tableau du DAO rempli avec le parc) */
   materiel?: { description: string; quantite: number; ageEtat: string; appartenance: string; exige: string }[];
+  /** Profil du DAO · titre et colonnes des formulaires-tableaux tels que le DAO les présente */
+  colonnesDao?: { code: string; titre: string; colonnes: string[] }[];
 }
 
 export interface Formulaire {
@@ -69,24 +71,48 @@ export function avecArticle(objet: string): string {
 const ou = (v: string | null | undefined, defaut = '·') => (v && String(v).trim() ? String(v).trim() : defaut);
 
 export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire): Formulaire {
+  return selonDao(code, construireFormulaireType(code, d), d);
+}
+
+/**
+ * Profil du DAO · le formulaire prend le titre et les colonnes du modèle du DAO. Les données sont gardées quand les colonnes
+ * se correspondent en nombre ; sinon le tableau est rendu vide (à remplir) ou « NÉANT », sans jamais s'écarter du modèle.
+ */
+function selonDao(code: CodeFormulaire, f: Formulaire, d: DonneesFormulaire): Formulaire {
+  const m = d.colonnesDao?.find((x) => x.code === code);
+  if (!m || !f.tableau) return f;
+  const t = f.tableau;
+  const n = m.colonnes.length;
+  const largeurs = m.colonnes.map(() => 1 / n);
+  const memeForme = t.entetes.length === n;
+  const lignes = t.neant ? [m.colonnes.map(() => 'NÉANT')] : memeForme ? t.lignes : [m.colonnes.map(() => ''), m.colonnes.map(() => '')];
+  return { ...f, titre: m.titre.toUpperCase(), tableau: { entetes: m.colonnes, largeurs: memeForme ? t.largeurs : largeurs, lignes, neant: t.neant } };
+}
+
+function construireFormulaireType(code: CodeFormulaire, d: DonneesFormulaire): Formulaire {
   const e = d.entreprise;
   const neant = (piece: string) => d.neant.includes(piece);
   const tableauNeant = (entetes: string[], largeurs: number[], piece: string): Formulaire['tableau'] =>
     ({ entetes, largeurs, lignes: neant(piece) ? [entetes.map(() => 'NÉANT')] : [entetes.map(() => ''), entetes.map(() => '')], neant: neant(piece) });
   switch (code) {
-    case 'RENSEIGNEMENTS':
-      return { titre: 'FORMULAIRE DE RENSEIGNEMENTS SUR LA SOCIÉTÉ', paragraphes: [], tableau: { entetes: ['Rubrique', 'Renseignement'], largeurs: [0.42, 0.58], lignes: [
+    // DAO type (Section III) · Formulaire ELI – 1.1, rubriques et ordre du modèle
+    case 'RENSEIGNEMENTS': {
+      const representant = [ou(e.signataireNom), e.adresse ? `Adresse : ${e.adresse}` : null, e.telephone ? `Téléphone/Fax : ${[e.telephone, e.telephone2].filter((x) => x?.trim()).join(' / ')}` : null, e.email ? `Adresse électronique : ${e.email}` : null].filter(Boolean).join('\n');
+      const coche = (oui: boolean, t: string) => `${oui ? '[X]' : '[ ]'} ${t}`;
+      return { titre: 'FORMULAIRE ELI – 1.1 : FORMULAIRE DE RENSEIGNEMENTS SUR LE CANDIDAT', paragraphes: [], tableau: { entetes: ['Rubrique', 'Renseignement'], largeurs: [0.42, 0.58], lignes: [
         ['1. Nom du Soumissionnaire', e.raisonSociale],
         ['2. En cas de groupement, noms de tous les membres', 'Néant'],
-        ['3. Pays où le Soumissionnaire est légalement enregistré', `Burkina Faso${e.rccm ? `, RCCM N°${e.rccm}` : ''}`],
+        ['3. Pays où le Soumissionnaire est, ou sera légalement enregistré', 'Burkina Faso'],
         ['4. Année d’enregistrement du Soumissionnaire', ou(e.anneeEnregistrement ? String(e.anneeEnregistrement) : null)],
-        // Fiche entreprise · boîte postale et second téléphone s'ils sont renseignés
-        ['5. Adresse officielle du Soumissionnaire', [e.adresse, e.boitePostale, e.telephone ? `Tél : ${[e.telephone, e.telephone2].filter((x) => x?.trim()).join(' / ')}` : null].filter(Boolean).join(' · ') || '·'],
-        ['6. Représentant dûment habilité', [ou(e.signataireNom), e.telephone ? `Tél : ${e.telephone}` : null, e.email ? `E-mail : ${e.email}` : null].filter(Boolean).join(' · ')],
-        ['7. Catégorie de l’entreprise', ou(e.categorie, e.statutJeunePme ? 'Jeune PME' : '·')],
-        ['8. Promoteur et directeur de l’entreprise', [ou(e.promoteurNom), e.promoteurSexe ? `Sexe : ${e.promoteurSexe}` : null].filter(Boolean).join(' · ')],
-        ['9. IFU', ou(e.ifu)],
+        // Fiche entreprise · boîte postale s'il y a lieu ; l'IFU et le RCCM restent repris pour identification
+        ['5. Adresse officielle du Soumissionnaire dans le pays d’enregistrement', [e.adresse, e.boitePostale, e.rccm ? `RCCM N°${e.rccm}` : null, e.ifu ? `IFU ${e.ifu}` : null].filter(Boolean).join(' · ') || '·'],
+        ['6. Renseignement sur le représentant dûment habilité du Soumissionnaire', representant],
+        ['7. Catégorie de l’entreprise', ou(e.categorie, e.statutJeunePme ? 'Jeune PME' : 'Sans objet')],
+        ['8. Renseignement sur le promoteur et le directeur de l’entreprise', [`Nom et prénom du promoteur : ${ou(e.promoteurNom)}`, `Nom et prénom du directeur : ${ou(e.signataireNom)}`, `Sexe du promoteur : ${ou(e.promoteurSexe)}`].join('\n')],
+        ['9. Ci-joint copie des originaux des documents ci-après', [coche(false, 'Procuration du signataire de l’offre s’il y a lieu'), coche(!!e.rccm, 'Document d’enregistrement, d’inscription ou de constitution de la firme'),
+          coche(false, 'En cas de groupement, lettre d’intention ou convention de groupement'), coche(!!e.statutJeunePme, 'Statut PME'), coche(false, 'Preuve de la situation de handicap'), coche(false, 'Copie légalisée d’un document d’identité du promoteur/directeur')].join('\n')],
       ] } };
+    }
     case 'QUALIFICATION':
       return { titre: 'FORMULAIRE DE QUALIFICATION', paragraphes: [
         'Nous soussignés, certifions exactitude des informations ci-après, attestant que nous remplissons les conditions de qualifications requises pour exécuter le marché, fixées par l’autorité contractante, à savoir :',
@@ -94,15 +120,20 @@ export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire)
         'b) Nous sommes ou serons (si notre offre est acceptée) représenté par un agent équipé et en mesure de répondre aux besoins en matière d’entretien, de réparations des équipements et de fournitures des pièces détachées ;',
         'c) Nous remplissons les conditions de capacité technique, financière, personnels ainsi que du matériel demandé pour l’exécution des travaux.',
       ] };
+    // DAO type · Formulaire PER-1 : liste et composition des équipes sur chantier
     case 'PERSONNEL':
-      return { titre: 'PERSONNEL PROPOSÉ', paragraphes: [], tableau: { entetes: ['N°', 'Personnel'], largeurs: [0.1, 0.9],
-        lignes: d.personnel.length ? d.personnel.map((p, i) => [String(i + 1), `Désignation du poste : ${p.poste}\nNom : ${p.nom}`]) : [['', 'À compléter']] } };
+      return { titre: 'FORMULAIRE PER-1 : LISTE ET COMPOSITION DES ÉQUIPES SUR CHANTIER', paragraphes: ['Expérience professionnelle des principaux membres de l’encadrement de l’entreprise.'],
+        tableau: { entetes: ['N° de l’équipe', 'Tâche attribuée', 'Composition de l’équipe'], largeurs: [0.14, 0.36, 0.5],
+          lignes: d.personnel.length ? d.personnel.map((p, i) => [String(i + 1), p.poste, p.nom]) : [['', 'À compléter', '']] } };
     case 'MARCHES_SIMILAIRES':
       return { titre: 'MARCHÉS SIMILAIRES EXÉCUTÉS', paragraphes: [], tableau: { entetes: ['N°', 'Référence du marché', 'Objet', 'Montant (F CFA)', 'Année', 'Maître d’ouvrage'], largeurs: [0.06, 0.2, 0.32, 0.14, 0.08, 0.2],
         lignes: d.similaires.length ? d.similaires.map((s, i) => [String(i + 1), s.reference, s.objet, formaterMontant(s.montant), String(s.annee), s.client]) : [['', 'NÉANT', '', '', '', '']] } };
+    // DAO type · Formulaire MTC : colonnes du modèle
     case 'PLAN_CHARGE':
-      return { titre: 'PLAN DE CHARGE DE L’ENTREPRISE ENTRE LA DATE DE REMISE DES OFFRES ET LES SIX MOIS SUIVANTS', paragraphes: [],
-        tableau: tableauNeant(['N°', 'Description des travaux', 'Durée des travaux', 'Date de début', 'Date de fin', 'Niveau d’exécution'], [0.06, 0.34, 0.15, 0.15, 0.15, 0.15], 'PLAN_CHARGE') };
+      return { titre: 'FORMULAIRE MTC : PLAN DE CHARGE DE L’ENTREPRISE ENTRE LA DATE DE REMISE DES OFFRES ET LES SIX MOIS SUIVANTS', paragraphes: [],
+        tableau: tableauNeant(['N°', 'Nature des travaux*', 'Montant HT et référence du marché', 'Délai de réalisation (mois)', 'Date de démarrage', 'Date de fin', 'Taux d’exécution physique', 'Taux d’exécution financière', 'Autorité contractante / Bailleur', 'Observations'],
+          [0.05, 0.15, 0.12, 0.08, 0.09, 0.09, 0.09, 0.09, 0.14, 0.1], 'PLAN_CHARGE'),
+        suite: ['(*) : Titre du projet avec brève présentation des travaux en cours.'] };
     case 'MARCHES_RESILIES':
       return { titre: 'MARCHÉS RÉSILIÉS AU COURS DES DOUZE (12) DERNIERS MOIS', paragraphes: [],
         tableau: tableauNeant(['Objet du marché et pays', 'Adresse complète', 'Tous types de marchés, année de résiliation, motifs', 'Montant du marché'], [0.3, 0.2, 0.3, 0.2], 'MARCHES_RESILIES') };
@@ -113,7 +144,7 @@ export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire)
       return { titre: 'FICHE DE PROVENANCE DES MATÉRIAUX À METTRE EN ŒUVRE', paragraphes: [], tableau: { entetes: ['Type de matériaux', 'Origine du matériau', 'Localisation de l’emprunt ou du stock', 'Distance du chantier', 'Conditions de stockage'], largeurs: [0.2, 0.2, 0.22, 0.18, 0.2],
         lignes: [['Les types de matériaux à utiliser pour l’exécution du marché seront d’origine nationale (Burkina Faso)', '', '', '', '']], neant: true } };
     case 'MATERIEL':
-      return { titre: 'MATÉRIEL PROPOSÉ POUR L’EXÉCUTION DES TRAVAUX', paragraphes: [], tableau: { entetes: ['N°', 'Description (type, capacité)', 'Quantité', 'Âge et état', 'Appartenance (location ou en propriété)'], largeurs: [0.07, 0.4, 0.11, 0.2, 0.22],
+      return { titre: 'FORMULAIRE MAT : LISTE DU MATÉRIEL ET DE L’OUTILLAGE MIS EN PLACE SUR LE CHANTIER', paragraphes: [], tableau: { entetes: ['N° ou identification', 'Description (type, capacité)', 'Quantité', 'Âge et état', 'Appartenance (location ou en propriété)'], largeurs: [0.07, 0.4, 0.11, 0.2, 0.22],
         lignes: d.materiel?.length ? d.materiel.map((x, i) => [String(i + 1), x.description === 'À compléter' ? `À compléter (exigé : ${x.exige})` : x.description, x.quantite ? String(x.quantite) : '', x.ageEtat, x.appartenance]) : [['', 'À compléter', '', '', '']] } };
     case 'EMPLOI_EN_COURS':
       return { titre: 'TABLEAU PRÉSENTANT L’EMPLOI DU PERSONNEL ET DU MATÉRIEL POUR LES MARCHÉS EN COURS D’EXÉCUTION', paragraphes: [],
@@ -131,8 +162,8 @@ export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire)
     }
     case 'DECLARATION_GARANTIE':
       return { titre: 'FORMULAIRE DE DÉCLARATION DE GARANTIE DE SOUMISSION', paragraphes: [
-        // Destinataire du modèle : la Commission d'attribution (et non la PRM, destinataire de la lettre de soumission)
-        `À l’attention de : Monsieur le Président de la Commission d’attribution des marchés de la ${d.marche.autoriteContractante.replace(/\s+/g, ' ').trim()}.`,
+        // DAO type · « À l’attention de [nom et adresse de l’Autorité contractante] »
+        `À l’attention de : ${d.marche.nomPrm?.trim() ? `${d.marche.nomPrm.trim()}, ` : ''}Personne Responsable de la Commande Publique de la ${d.marche.autoriteContractante.replace(/\s+/g, ' ').trim()}.`,
         'Nous soussignés, déclarons que :',
         '1. Nous reconnaissons que les offres doivent être accompagnées d’une déclaration de garantie de l’offre.',
         '2. Nous acceptons que nous fassions l’objet d’une suspension du droit de participer à tout appel d’offres en vue d’obtenir un marché de la part de l’Autorité de régulation de la commande publique pour une période de deux années à compter du délai de soumission des offres techniques, si nous n’exécutons pas une des obligations auxquelles nous sommes tenus en vertu de l’Offre, à savoir : a) si nous retirons l’Offre pendant la période de validité que nous avons spécifiée dans le formulaire d’offre ; ou b) si nous étant vu notifier l’acceptation de l’Offre par l’autorité contractante pendant la période de validité, nous (i) ne signons pas le Marché ; ou (ii) ne fournissons pas la garantie de bonne exécution, si nous sommes tenus de le faire ainsi qu’il est prévu dans les Instructions aux candidats.',

@@ -74,7 +74,9 @@ export async function supprimerExpert(id: number, entrepriseId: number): Promise
 }
 
 /** Partie 9 · Options du CV : en-tête de l'entreprise et image du diplôme (section finale). */
-export interface OptionsCv { entete?: EnteteDocument; diplomeImage?: string | null; diplomePdfJoint?: boolean }
+export interface OptionsCv { entete?: EnteteDocument; diplomeImage?: string | null; diplomePdfJoint?: boolean;
+  /** DAO type PER-2 · coordonnées de l'employeur actuel (l'entreprise) */
+  employeur?: { adresse?: string | null; telephone?: string | null; email?: string | null; contact?: string | null } }
 
 /**
  * Partie 9 · CV au modèle du DAO (« Curriculum vitae du personnel clé proposé ») :
@@ -117,37 +119,41 @@ export function genererCvPdf(e: Expert, raisonSociale: string, o: OptionsCv = {}
 
     // Partie 4 · En-tête personnalisé de l'entreprise
     if (o.entete) dessinerEntete(doc, o.entete, VERT);
-    doc.font('Helvetica-Bold').fontSize(15).fillColor(VERT).text('CURRICULUM VITAE', gauche, doc.y, { width: largeur, align: 'center' });
-    doc.font('Helvetica').fontSize(10).fillColor('#475569').text(`Personnel clé proposé par ${raisonSociale}`, { width: largeur, align: 'center' }).fillColor('black');
-
-    rubrique(1, 'Poste proposé');
-    doc.font('Helvetica-Bold').text(e.postePropose);
-    rubrique(2, 'Renseignements personnels');
+    // DAO type · Formulaire PER-2 « Modèle de Curriculum vitae du Personnel proposé » : rubriques et ordre du modèle
+    doc.font('Helvetica-Bold').fontSize(13).fillColor(VERT).text('FORMULAIRE PER-2', gauche, doc.y, { width: largeur, align: 'center' });
+    doc.fontSize(14).text('MODÈLE DE CURRICULUM VITAE DU PERSONNEL PROPOSÉ', { width: largeur, align: 'center' }).fillColor('black');
+    doc.moveDown(0.6);
+    tableau(null, [0.35, 0.65], [['Nom du Soumissionnaire', raisonSociale], ['Poste', e.postePropose]], true);
+    rubrique(1, 'Renseignements personnels');
     tableau(null, [0.35, 0.65], [
-      ['Nom et prénoms', e.nomComplet],
+      ['Nom', e.nomComplet],
       ['Date de naissance', e.dateNaissance ? dateEnFrancais(e.dateNaissance) : ''],
-      ['Nationalité', e.nationalite ?? ''],
-      ['Téléphone', e.telephone ?? ''],
-      ['Email', e.email ?? ''],
-      ["Nombre d'années d'expérience", `${e.anneesExperience} an${e.anneesExperience > 1 ? 's' : ''}`],
+      ['Qualifications professionnelles', e.diplomes.map((d) => [d.diplome, d.annee, d.etablissement].filter((x) => x?.trim()).join(' · ')).join('\n')],
     ], true);
-    rubrique(3, 'Formation et diplômes');
-    tableau(['Diplôme', 'Année', 'Établissement'], [0.45, 0.15, 0.4], e.diplomes.map((d) => [d.diplome, d.annee, d.etablissement]));
-    rubrique(4, 'Langues');
-    doc.text(e.langues?.trim() || '·', gauche, doc.y, { width: largeur });
-    rubrique(5, 'Expérience professionnelle');
-    // Étape 3 · Colonne « Maître d'ouvrage » comme le modèle du DAO
-    tableau(['De', 'À', 'Société / Projet / Position / Expérience technique et de gestion', 'Maître d’ouvrage'], [0.1, 0.1, 0.58, 0.22],
+    rubrique(2, 'Employeur actuel');
+    const emp = o.employeur ?? {};
+    const chez = e.experiences.filter((x) => x.employeur && raisonSociale && x.employeur.toLowerCase().includes(raisonSociale.toLowerCase().replace(/\s+(sarl|sa|sas|suarl)$/i, '')));
+    const entree = chez.map((x) => x.periode.match(/\b(19|20)\d{2}\b/)?.[0]).filter(Boolean).sort()[0];
+    tableau(null, [0.35, 0.65], [
+      ['Nom de l’employeur', raisonSociale],
+      ['Adresse de l’employeur', emp.adresse ?? ''],
+      ['Téléphone', emp.telephone ?? ''],
+      ['Contact (responsable / chargé du personnel)', emp.contact ?? ''],
+      ['Télécopie', ''],
+      ['E-mail', emp.email ?? ''],
+      ['Poste occupé', e.postePropose],
+      ['Nombre d’années avec le présent employeur', entree ? `Depuis ${entree}` : ''],
+    ], true);
+    rubrique(3, 'Expérience professionnelle');
+    doc.font('Helvetica-Oblique').fontSize(9).text('Expérience professionnelle en ordre chronologique inverse ; expérience technique et de gestionnaire pertinente pour le projet.', gauche, doc.y, { width: largeur }).font('Helvetica').fontSize(10).moveDown(0.3);
+    tableau(['De', 'À', 'Société / Projet / Position / Expérience technique et de gestionnaire pertinente'], [0.12, 0.12, 0.76],
       e.experiences.map((x) => {
         const { de, a } = decouperPeriode(x.periode);
-        return [de, a, [x.employeur, x.poste, x.missions].map((t) => t.trim()).filter(Boolean).join(' · '), x.maitreOuvrage?.trim() ?? ''];
+        return [de, a, [x.employeur, x.maitreOuvrage ? `Projet pour ${x.maitreOuvrage.trim()}` : '', x.poste, x.missions].map((t) => (t ?? '').trim()).filter(Boolean).join(' · ')];
       }));
-    rubrique(6, 'Références');
-    doc.text(e.referencesTexte.trim() || '·', gauche, doc.y, { width: largeur });
-    rubrique(7, 'Attestation');
-    doc.text("Je, soussigné(e), certifie en conscience que les renseignements ci-dessus décrivent fidèlement ma situation, mes qualifications et mon expérience. Je m'engage à être disponible pour la durée de la mission si l'offre est retenue.", gauche, doc.y, { width: largeur, align: 'justify' });
-    doc.moveDown(1.2).text('Fait à ......................................, le ......................................');
-    doc.moveDown(1).font('Helvetica-Bold').text("Signature de l'expert :").font('Helvetica').text(e.nomComplet);
+    doc.moveDown(0.8).font('Helvetica-Oblique').fontSize(8.5).text('NB : CV actualisé et signé par le titulaire, accompagné des copies légalisées des diplômes requis ou attestations, et des copies des attestations/certificats de travail.', gauche, doc.y, { width: largeur });
+    doc.moveDown(1.2).font('Helvetica').fontSize(10).text('Fait à ......................................, le ......................................', gauche, doc.y, { width: largeur });
+    doc.moveDown(1).font('Helvetica-Bold').text('Signature du titulaire :').font('Helvetica').text(e.nomComplet);
 
     // Partie 9 · Section « Diplôme » en fin de CV (facultative) : image du diplôme, ou renvoi à la copie PDF jointe
     if (e.inclureDiplome) {
@@ -167,11 +173,13 @@ export function genererCvPdf(e: Expert, raisonSociale: string, o: OptionsCv = {}
 }
 
 /** Partie 9 · Options du CV : en-tête (logo + texte) de l'entreprise et diplôme joint (image intégrée, PDF signalé). */
-export async function optionsCvExpert(e: Expert, entreprise: { raisonSociale: string; enteteTexte?: string | null }): Promise<OptionsCv> {
+export async function optionsCvExpert(e: Expert, entreprise: { raisonSociale: string; enteteTexte?: string | null; adresse?: string | null; telephone?: string | null; email?: string | null; signataireNom?: string | null; qualiteSignataire?: string | null }): Promise<OptionsCv> {
   const diplome = cheminFichier(e.entrepriseId, await fichierExpert(e.id, e.entrepriseId, 'diplome'));
   return {
     entete: enteteEntreprise(e.entrepriseId, entreprise.raisonSociale, entreprise.enteteTexte),
     diplomeImage: diplome && /\.(png|jpg)$/i.test(diplome) ? diplome : null,
     diplomePdfJoint: !!diplome && /\.pdf$/i.test(diplome),
+    employeur: { adresse: entreprise.adresse, telephone: entreprise.telephone, email: entreprise.email,
+      contact: [entreprise.signataireNom, entreprise.qualiteSignataire].filter((x) => x?.trim()).join(', ') || null },
   };
 }

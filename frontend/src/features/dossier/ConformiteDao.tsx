@@ -6,8 +6,10 @@ import { LIBELLES_RUBRIQUES, type OrdreDao } from '@domain/utils/modeles-dao';
 import { lireJson } from '@frontend/lib/http';
 import { telechargerFichier } from '@frontend/lib/telechargement';
 import { listerExperts } from '@frontend/features/experts/experts.api';
+import type { ProfilDao } from '@domain/utils/profil-dao';
+import { ProfilDaoPanneau, type Comparaison } from '@frontend/features/dossier/ProfilDaoPanneau';
 
-interface Etat { aUnDao: boolean; lettre: boolean; cv: boolean; ordre: OrdreDao }
+interface Etat { aUnDao: boolean; lettre: boolean; cv: boolean; ordre: OrdreDao; profil?: ProfilDao | null; comparaison?: Comparaison | null }
 interface CvDao { modele: string | null; champs: { champ: string; valeur: string }[]; manquants: string[] }
 const json = (method: string, d: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
 const champ = 'w-full rounded-lg border border-tk-border bg-tk-panel px-3 py-2 text-sm text-tk-text outline-none focus:border-tk-accent';
@@ -76,6 +78,11 @@ export function ConformiteDao({ marcheId }: { marcheId: number }) {
       </div>
       <p className="text-sm text-tk-muted">Le dossier final suit l’ordre des pièces établi par le DAO, et les CV reprennent mot pour mot le modèle du DAO : seuls les champs entre crochets sont à renseigner.</p>
       {message && <p role="status" className={`text-sm ${message.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`}>{message.texte}</p>}
+
+      {/* Profil du DAO : la ligne de conduite du dossier */}
+      {etat.profil ? <ProfilDaoPanneau profil={etat.profil} comparaison={etat.comparaison ?? null}
+        onEnregistrer={async (d) => { await agir('profil', async () => setEtat(await lireJson<Etat>(await fetch(`/api/marches/${marcheId}/conformite-dao/profil`, json('PUT', d)))), 'Profil enregistré.'); }} />
+        : <p className="text-sm text-tk-muted">Profil du DAO pas encore lu : cliquez sur « Lire le DAO » (il est aussi lu automatiquement à la première génération du dossier final).</p>}
 
       <div>
         <p className="mb-2 flex items-center gap-2 font-semibold"><ListOrdered className="h-4 w-4 text-tk-accent" /> Ordre des pièces</p>

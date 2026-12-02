@@ -4,7 +4,7 @@ import PDFDocument from 'pdfkit';
 import { modelePageDeGardeDao, pageDeGardeParDefaut, type MentionPageDeGarde, type PageDeGarde } from '@domain/entities';
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
 import { db } from '@backend/db/index';
-import { pagesDeGarde } from '@backend/db/schema';
+import { marches, pagesDeGarde } from '@backend/db/schema';
 import { getMarcheById } from '@backend/services/marche.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { dessinerEntete, enteteEntreprise } from '@backend/services/entete.service';
@@ -33,6 +33,9 @@ export async function genererPageDeGarde(marcheId: number, entrepriseId: number,
   const entreprise = await getEntreprise(entrepriseId);
   if (!d || !reglages || !entreprise) return null;
   const m = d.marche;
+  const [pr] = await db.select({ p: marches.profilDao }).from(marches).where(eq(marches.id, marcheId));
+  let enveloppe: string | null = null; let depot: string | null = null;
+  try { const p = JSON.parse(pr?.p ?? 'null'); enveloppe = p?.mentionEnveloppe?.valeur ?? null; depot = (p?.adresseDepot?.valeur ?? '').slice(0, 220) || null; } catch { /* profil illisible */ }
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 60, bottom: 60, left: 60, right: 60 }, info: { Title: `Page de garde ${m.numeroDao}`, Author: entreprise.raisonSociale } });
     const morceaux: Buffer[] = [];
@@ -61,6 +64,11 @@ export async function genererPageDeGarde(marcheId: number, entrepriseId: number,
     const yMention = Math.max(doc.y + 50, 470);
     doc.rect(gauche + 60, yMention, largeur - 120, 54).fill(VERT);
     doc.font('Helvetica-Bold').fontSize(22).fillColor('white').text(mention, gauche + 60, yMention + 16, { width: largeur - 120, align: 'center' });
+    // Profil du DAO (IC 15.8) : identification imposée pour l'enveloppe et adresse de dépôt
+    if (modeleDao && enveloppe) {
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#b91c1c').text(enveloppe, gauche + 20, yMention + 66, { width: largeur - 40, align: 'center' });
+      if (depot) doc.moveDown(0.3).font('Helvetica').fontSize(8.5).fillColor('#334155').text(`Dépôt : ${depot}`, { width: largeur - 40, align: 'center' });
+    }
     // Soumissionnaire et date limite
     doc.fillColor('black').font('Helvetica').fontSize(11);
     const bas = doc.page.height - 200;

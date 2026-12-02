@@ -25,7 +25,7 @@ describe('Checklist du dossier', () => {
       materiel: { exige: 0, manques: 0, sansJustificatif: 0 }, references: 0, saisies: [] };
     const c = evaluerDossier(vide);
     expect(c.complet).toBe(false);
-    expect(c.pourcentage).toBeLessThan(20);
+    expect(c.pourcentage).toBeLessThan(25);
     expect(statut(vide, 'SECOP_ASF').statut).toBe('A_COMPLETER');
     expect(statut(vide, 'SECOP_CNSS')).toMatchObject({ statut: 'EXPIREE' });
     expect(statut(vide, 'LETTRE_SOUMISSION').message).toBe('Aucune ligne dans l’offre financière.');

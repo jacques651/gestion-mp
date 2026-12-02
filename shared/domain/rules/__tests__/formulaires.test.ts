@@ -25,9 +25,14 @@ describe('Formulaires de l’entreprise', () => {
   });
   it('renseignements, personnel, déclaration de garantie et qualification', () => {
     const r = construireFormulaire('RENSEIGNEMENTS', d).tableau!.lignes;
-    expect(r.map((l) => l[1])).toEqual(expect.arrayContaining(['AGRIDI SARL', 'Burkina Faso, RCCM N°BF OUA2010B4298', '2010', 'Moyenne entreprise', '00030478T']));
-    expect(construireFormulaire('PERSONNEL', d).tableau!.lignes[0][1]).toBe('Désignation du poste : Chef de chantier\nNom : DIALLA Wendlamita Abzéta Eugénie');
-    expect(construireFormulaire('DECLARATION_GARANTIE', d).paragraphes[0]).toContain('Commission d’attribution des marchés de la Commune de Boussouma');
+    // DAO type · ELI-1.1 (9 rubriques du modèle), PER-1 (équipes), déclaration adressée à l'Autorité contractante
+    expect(r.map((l) => l[0].split('.')[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(r.map((l) => l[1])).toEqual(expect.arrayContaining(['AGRIDI SARL', 'Burkina Faso', '2010', 'Moyenne entreprise']));
+    expect(r[4][1]).toContain('IFU 00030478T');
+    expect(r[7][1]).toContain('Nom et prénom du directeur : SAWADOGO Tongnoma Sonia Karelle');
+    expect(construireFormulaire('PERSONNEL', d).tableau!.lignes[0]).toEqual(['1', 'Chef de chantier', 'DIALLA Wendlamita Abzéta Eugénie']);
+    expect(construireFormulaire('PLAN_CHARGE', d).tableau!.entetes).toHaveLength(10);
+    expect(construireFormulaire('DECLARATION_GARANTIE', d).paragraphes[0]).toContain('Personne Responsable de la Commande Publique de la Commune de Boussouma');
     expect(construireFormulaire('QUALIFICATION', d).paragraphes).toHaveLength(4);
     expect(CODES_FORMULAIRES.every((c) => construireFormulaire(c, d).titre)).toBe(true);
   });

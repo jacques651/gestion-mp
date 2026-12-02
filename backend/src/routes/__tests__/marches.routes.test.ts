@@ -20,10 +20,12 @@ beforeAll(async () => {
   client = dbMod.client;
   await dbMod.initDB();
   const [e] = await dbMod.db.insert(entreprises).values({ raisonSociale: 'TEST SARL', ifu: 'TEST001' }).returning();
-  // ASF et ANPE valables longtemps, CNSS expire dans 10 jours, ATT_SOU absente
+  // ASF, AJE, DRTSS et RCCM valables longtemps, CNSS expire dans 10 jours, CNF (non-faillite) absente
   await dbMod.db.insert(piecesSecop).values([
     { entrepriseId: e.id, typePiece: 'ASF', dateExpiration: dansJours(200) },
-    { entrepriseId: e.id, typePiece: 'ANPE', dateExpiration: dansJours(200) },
+    { entrepriseId: e.id, typePiece: 'AJE', dateExpiration: dansJours(200) },
+    { entrepriseId: e.id, typePiece: 'DRTSS', dateExpiration: dansJours(200) },
+    { entrepriseId: e.id, typePiece: 'RCCM', dateExpiration: dansJours(2000) },
     { entrepriseId: e.id, typePiece: 'CNSS', dateExpiration: dansJours(10) },
   ]);
   // Partie 19.3 — Article de mercuriale pour les tests de lignes
@@ -68,12 +70,12 @@ describe('/api/marches', () => {
     expect(proche.statusCode).toBe(201);
     const v1 = await app.inject({ method: 'GET', url: `/api/marches/${proche.json().id}/verifier-dossier` });
     expect(v1.statusCode).toBe(200);
-    expect(v1.json()).toEqual({ complet: false, piecesManquantes: ['ATT_SOU'], piecesExpirees: [] });
+    expect(v1.json()).toEqual({ complet: false, piecesManquantes: ['CNF'], piecesExpirees: [] });
 
     // Date limite après l'expiration de la CNSS : elle devient expirée pour ce marché
     const lointain = await app.inject({ method: 'POST', url: '/api/marches', payload: marche(`${dansJours(30)}T09:00`) });
     const v2 = await app.inject({ method: 'GET', url: `/api/marches/${lointain.json().id}/verifier-dossier` });
-    expect(v2.json()).toEqual({ complet: false, piecesManquantes: ['ATT_SOU'], piecesExpirees: ['CNSS'] });
+    expect(v2.json()).toEqual({ complet: false, piecesManquantes: ['CNF'], piecesExpirees: ['CNSS'] });
   });
 
   it('404 pour un marché inconnu', async () => {

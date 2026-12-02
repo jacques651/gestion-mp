@@ -5,7 +5,7 @@ import { ZipArchive } from '@archiver/archiver';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from '@backend/db/index';
 import { marches } from '@backend/db/schema';
-import { LIBELLES_JUSTIFICATIF, LIBELLES_PIECE, TYPES_PIECE, type MarcheSimilaire, type GroupementVue, type EntrepriseDetail, type LigneOffreVue, type MarcheVue, type PieceSecopVue } from '@domain/entities';
+import { LIBELLES_JUSTIFICATIF, LIBELLES_PIECE, PIECES_EXIGEES, type MarcheSimilaire, type GroupementVue, type EntrepriseDetail, type LigneOffreVue, type MarcheVue, type PieceSecopVue } from '@domain/entities';
 import { verifierDossier } from '@domain/rules/secop.rules';
 import { formaterMontant, nombreEnLettres } from '@domain/utils/nombreEnLettres';
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
@@ -62,7 +62,7 @@ function texteCaution(m: MarcheVue, e: EntrepriseDetail): string {
 function texteChecklist(m: MarcheVue, pieces: PieceSecopVue[], groupement?: GroupementVue | null): string {
   const dateLimite = dateReference(m.dateLimiteDepot);
   const verif = verifierDossier(pieces, dateLimite);
-  const lignes = TYPES_PIECE.map((type) => {
+  const lignes = PIECES_EXIGEES.map((type) => {
     const valides = pieces.filter((p) => p.typePiece === type && p.dateExpiration >= dateLimite)
       .sort((a, b) => b.dateExpiration.localeCompare(a.dateExpiration));
     const statut = valides.length

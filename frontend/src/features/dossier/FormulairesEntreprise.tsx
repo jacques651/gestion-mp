@@ -11,7 +11,7 @@ export const LIBELLES_FORMULAIRE: Record<CodeFormulaire, string> = {
 
 const DOCUMENTS: [string, string][] = [['METHODOLOGIE', 'Méthodologie d’exécution'], ['PLANNING', 'Planning d’exécution'], ['ENGAGEMENT_DEONTOLOGIE', 'Engagement de déontologie'], ['PROCURATION', 'Procuration écrite'],
   // Dossier modèle · textes types
-  ['ORGANISATION_TRAVAUX', 'Organisation des travaux sur le site'], ['METHODOLOGIE_ESSS', 'Méthodologie ESSS'],
+  ['ORGANISATION_TRAVAUX', 'Organisation des travaux sur le site'], ['MOBILISATION', 'Programme de mobilisation'], ['METHODOLOGIE_ESSS', 'Méthodologie ESSS'],
   // Projet · documents du schéma (offre technique et offre financière)
   ['PRESENTATION', 'Présentation de l’entreprise'], ['DETERMINATION_PRIX', 'Détermination des prix'], ['PROFORMA', 'Facture pro forma'], ['LISTE_FOURNITURES', 'Liste des fournitures et livraison']];
 
