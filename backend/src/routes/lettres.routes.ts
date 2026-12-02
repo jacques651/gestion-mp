@@ -1,23 +1,9 @@
-// Partie 5 — Route de génération de la lettre de soumission
+// Partie 5 — La lettre « libre » (hors marché, hors DAO) est supprimée : une lettre de soumission ne s'établit
+// qu'au modèle du DAO du dossier (page Lettre du dossier). Cette adresse répond 410 pour les anciens clients.
 import type { FastifyInstance } from 'fastify';
-import type { LettreData } from '@domain/entities';
-import { genererLettrePDF, validerLettre } from '@backend/services/lettre.service';
 
 export async function lettresRoutes(app: FastifyInstance): Promise<void> {
-  app.post<{ Body: Partial<LettreData> }>('/api/lettres/generer', async (req, reply) => {
-    const donnees = req.body ?? {};
-    const problemes = validerLettre(donnees);
-    if (problemes.length) {
-      return reply.code(400).send({ erreur: `Champs manquants ou invalides : ${problemes.join(', ')}` });
-    }
-    const pdf = await genererLettrePDF({
-      entrepriseAdresse: '', entrepriseTelephone: '', banqueCaution: '', signataireQualite: '',
-      lieu: 'Ouagadougou', estFinancementExterieur: false, dateDepot: new Date().toISOString().slice(0, 10),
-      ...donnees,
-    } as LettreData);
-    return reply
-      .header('Content-Type', 'application/pdf')
-      .header('Content-Disposition', 'attachment; filename="lettre-soumission.pdf"')
-      .send(pdf);
-  });
+  app.post('/api/lettres/generer', async (_req, reply) => reply.code(410).send({
+    erreur: 'La lettre libre n’existe plus : la lettre de soumission suit le modèle du DAO. Ouvrez le dossier puis « Lettre de soumission ».',
+  }));
 }

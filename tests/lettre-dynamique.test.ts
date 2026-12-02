@@ -24,21 +24,12 @@ const rendre = () => renderToStaticMarkup(createElement(MemoryRouter, { initialE
 
 describe('Lettre de soumission dynamique', () => {
   const html = rendre();
-  it('pré-remplit l’entreprise et le marché', () => {
-    for (const t of ['BURKINA TECH SARL', '01 BP 100 Ouagadougou', '00012345A', 'AOO N°2026-042', 'Ministère de la Santé', '400 000 F CFA', '1 180 000 F CFA']) expect(html).toContain(t);
-  });
-  it('ne demande que validité (90 par défaut ou 120), signataire et ville', () => {
-    expect(html).toMatch(/<option value="90" selected="">90 jours<\/option><option value="120">120 jours<\/option>/);
-    expect(html).toContain('value="Jacques KORGO"');
-    expect(html).toContain('value="Gérant"');
-    expect(html).toContain('value="Ouagadougou"');
-  });
-  it('affiche l’aperçu avec le texte de la Partie 5', () => {
-    expect(html).toContain('aria-label="Aperçu de la lettre de soumission"');
-    expect(html).toContain('Notre offre reste valable pour une période de 90 jours');
-    expect(html).toContain('Fait à Ouagadougou, le 15 décembre 2026');
-    expect(html).toContain('UN MILLION CENT QUATRE-VINGT MILLE');
-    expect(html).toContain('Télécharger la Lettre de Soumission');
+  it('la page du dossier ne propose que la lettre au modèle du DAO (plus de lettre rédigée par l’application)', () => {
+    expect(html).toContain('AOO N°2026-042');
+    expect(html).not.toContain('Télécharger la Lettre de Soumission');
+    expect(html).not.toContain('Notre offre reste valable');
+    const source = readFileSync(new URL('../frontend/src/features/lettres/LettreMarchePage.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('<LettreConformeDao');
   });
   it('liste des lettres générées et bouton « Modifier la lettre » du marché', () => {
     const liste = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LettresGenerees, { lettresInitiales: [{

@@ -1,4 +1,5 @@
-// Partie 5 du manuel · Page « Lettres » : lettres de soumission générées par marché, puis lettre libre (sans marché)
+// Partie 5 du manuel · Page « Lettres » : choix du dossier (lettre au modèle de son DAO) et lettres déjà générées.
+// Il n'y a plus de lettre libre : une lettre de soumission ne s'établit qu'au modèle du DAO du dossier.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileDown, Loader2, Pencil } from 'lucide-react';
@@ -6,7 +7,10 @@ import type { LettreGeneree } from '@domain/entities';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 import { court, uneLigne } from '@domain/utils/texte';
 import { listerLettresGenerees, telechargerLettreSoumission } from '@frontend/features/marches/marches.api';
-import { LettreForm } from '@frontend/features/lettres/LettreForm';
+import type { MarcheVue } from '@domain/entities';
+import { getMarches } from '@frontend/features/marches/marches.api';
+import { FileSignature } from 'lucide-react';
+import { PageBanner } from '@frontend/components/Layout/PageBanner';
 
 export function LettresGenerees({ lettresInitiales }: { lettresInitiales?: LettreGeneree[] }) {
   const [lettres, setLettres] = useState<LettreGeneree[] | null>(lettresInitiales ?? null);
@@ -58,10 +62,36 @@ export function LettresGenerees({ lettresInitiales }: { lettresInitiales?: Lettr
   );
 }
 
+/** Dossiers : la lettre de chacun s'établit au modèle de son DAO. */
+export function ChoixDossierLettre({ marchesInitiaux }: { marchesInitiaux?: MarcheVue[] }) {
+  const [marches, setMarches] = useState<MarcheVue[] | null>(marchesInitiaux ?? null);
+  useEffect(() => { if (!marchesInitiaux) getMarches().then(setMarches).catch(() => setMarches([])); }, [marchesInitiaux]);
+  return (
+    <section className="overflow-hidden rounded-xl border border-tk-border bg-tk-card">
+      <p className="px-4 pt-4 font-semibold">Établir une lettre de soumission</p>
+      <p className="px-4 pb-3 text-sm text-tk-muted">Choisissez le dossier : la lettre reprend mot pour mot le modèle de son DAO, vous ne renseignez que les champs entre crochets.</p>
+      <ul className="divide-y divide-tk-border border-t border-tk-border">
+        {marches === null && <li className="p-4 text-sm text-tk-muted"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Chargement…</li>}
+        {marches?.length === 0 && <li className="p-4 text-sm text-tk-muted">Aucun dossier : créez d’abord un projet et joignez son DAO.</li>}
+        {marches?.map((m) => (
+          <li key={m.id}>
+            <Link to={`/marches/${m.id}/lettre`} className="flex items-center gap-3 px-4 py-3 hover:bg-tk-panel">
+              <FileSignature className="h-4 w-4 shrink-0 text-tk-accent" />
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{uneLigne(m.numeroDao)}</span><span className="block truncate text-xs text-tk-muted">{uneLigne(m.objetMarche)}</span></span>
+              <Pencil className="h-4 w-4 text-tk-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function LettresPage() {
   return (
     <div className="max-w-5xl space-y-6">
-      <LettreForm />
+      <PageBanner titre="Lettres de soumission" description="Toujours au modèle du DAO du dossier" icone={<FileSignature className="h-5 w-5" />} />
+      <ChoixDossierLettre />
       <LettresGenerees />
     </div>
   );
