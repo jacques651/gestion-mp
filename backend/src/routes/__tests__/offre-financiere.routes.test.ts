@@ -66,6 +66,7 @@ describe('Offre financière au format réel', () => {
     expect(bpu.find((r) => r.style === 'ligne')!.cellules[4]).toBe('cent cinquante mille');
   });
   it('lettre : modèle « Demande de prix » automatique pour un DPX, total identique au DQE ; ZIP avec DQE et BPU en PDF', async () => {
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     const l = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/lettre-soumission` });
     expect(l.statusCode).toBe(200);
     const { genererLettreSoumission } = await import('@backend/services/pdf.service');

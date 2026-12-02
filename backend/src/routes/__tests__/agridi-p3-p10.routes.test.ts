@@ -125,6 +125,7 @@ describe('ZIP · Enveloppe B complète et BPU en lettres', () => {
 
 describe('Inscription simplifiée · lettre sans IFU', () => {
   it('refuse la lettre tant que l’IFU n’est pas saisi, l’accepte ensuite', async () => {
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     const dbMod = await import('@backend/db/index');
     const s = await import('@backend/db/schema');
     const { eq } = await import('drizzle-orm');

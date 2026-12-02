@@ -45,3 +45,27 @@ describe('Profil du DAO', () => {
     expect(nombreDans('trois copies')).toBe(3);
   });
 });
+
+describe('Formulaires au modèle du DAO', () => {
+  it('ELI-1.1, déclaration de garantie et engagement repris mot pour mot, crochets remplis', async () => {
+    const { extraireModelesFormulaires } = await import('@domain/utils/formulaires-dao');
+    const m = extraireModelesFormulaires(texte);
+    expect(Object.keys(m).sort()).toEqual(['DECLARATION_GARANTIE', 'ENGAGEMENT_DEONTOLOGIE', 'RENSEIGNEMENTS']);
+    const d = { entreprise: { raisonSociale: 'AGRIDI SARL', adresse: '02 BP 5997 Ouaga 02', telephone: '78 80 11 61', email: 'a@b.bf', ifu: '1', rccm: 'R', anneeEnregistrement: 2010, qualiteSignataire: 'La Gérante', signataireNom: 'SAWADOGO Sonia' },
+      marche: { numeroDao: 'DDPX N°2026-003', objetMarche: 'Travaux', autoriteContractante: 'Commune de Boussouma', lot: null, nomPrm: null },
+      lieu: 'Ouagadougou', date: '2026-09-02', personnel: [], similaires: [], neant: [], modelesDao: m } as DonneesFormulaire;
+    const r = construireFormulaire('RENSEIGNEMENTS', d);
+    expect(r.titre).toBe('FORMULAIRE ELI – 1.1 : FORMULAIRE DE RENSEIGNEMENTS SUR LE CANDIDAT');
+    const t = r.paragraphes.join('\n');
+    expect(t).toContain('1. Nom du Soumissionnaire: AGRIDI SARL');
+    expect(t).toContain('4. Année d’enregistrement du Soumissionnaire : 2010');
+    expect(t).toContain('Fait à Ouagadougou, le 2 septembre 2026');
+    const g = construireFormulaire('DECLARATION_GARANTIE', d).paragraphes.join('\n');
+    expect(g).toContain('Commune de Boussouma');
+    expect(g).toContain('Nous soussignés, déclarons que');
+    const { construireEngagement } = await import('@domain/utils/documents-entreprise');
+    const e = construireEngagement(d).paragraphes.join('\n');
+    expect(e).toContain('Je soussigné, SAWADOGO Sonia, déclare avoir pris connaissance');
+    expect(e).toContain('Entreprise représentée : AGRIDI SARL');
+  });
+});

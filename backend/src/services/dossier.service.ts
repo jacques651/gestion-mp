@@ -180,8 +180,11 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
   if (!entreprise) return { ok: false, statut: 404, erreur: 'Entreprise introuvable.' };
 
   // Lettre de soumission (Partie 5) générée en mémoire, avec les totaux HT / TVA / TTC
-  const lettre = await genererLettreSoumission(marcheId, entrepriseId, o);
-  if (!lettre.ok) return lettre;
+  const brute = await genererLettreSoumission(marcheId, entrepriseId, o);
+  // Pas de modèle de lettre du DAO : le dossier est produit sans lettre (aucune lettre libre), avec une note à la place
+  if (!brute.ok && brute.code !== 'SANS_MODELE') return brute;
+  const noteLettre = Buffer.from(`Lettre de soumission à établir au modèle du DAO.\r\n${brute.ok ? '' : brute.erreur}\r\n`, 'utf8');
+  const lettre = brute.ok ? brute : { pdf: null as Buffer | null, totalHT: brute.totalHT ?? 0, tva: brute.tva ?? 0, totalTTC: brute.totalTTC ?? 0 };
 
   const m = detail.marche;
   const autres = await db.select({
@@ -269,7 +272,7 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
       materiel.lignes.map((l) => [l.numero, l.exige, l.quantiteExigee, l.description, l.quantite, l.ageEtat, l.appartenance,
         l.materiel?.justificatifs.map((j) => LIBELLES_JUSTIFICATIF[j.type]).join(', ') ?? ''])) }] : []),
     // Enveloppe A · administrative
-    { chemin: `${racine}/Enveloppe_A_Administrative/lettre_soumission.pdf`, contenu: lettre.pdf },
+    lettre.pdf ? { chemin: `${racine}/Enveloppe_A_Administrative/lettre_soumission.pdf`, contenu: lettre.pdf } : { chemin: `${racine}/Enveloppe_A_Administrative/LETTRE_SOUMISSION_A_ETABLIR.txt`, contenu: noteLettre },
     { chemin: `${racine}/Enveloppe_A_Administrative/caution_soumission.txt`, contenu: texteCaution(m, entreprise) },
     { chemin: `${racine}/Enveloppe_A_Administrative/checklist.txt`, contenu: texteChecklist(m, detail.pieces, groupement) },
     // Enveloppe B · technique
@@ -280,7 +283,7 @@ export async function genererDossierComplet(marcheId: number, entrepriseId: numb
       'Un CV daté et signé par expert proposé (module « Experts (CV) » du logiciel)', 'Copies des diplômes et attestations de travail', 'Lettre de disponibilité de chaque expert']) }]),
     { chemin: `${racine}/Enveloppe_B_Technique/references.txt`, contenu: texteReferences(m, autres, similaires) },
     // Enveloppe C · financière
-    { chemin: `${racine}/Enveloppe_C_Financiere/lettre_soumission.pdf`, contenu: lettre.pdf },
+    lettre.pdf ? { chemin: `${racine}/Enveloppe_C_Financiere/lettre_soumission.pdf`, contenu: lettre.pdf } : { chemin: `${racine}/Enveloppe_C_Financiere/LETTRE_SOUMISSION_A_ETABLIR.txt`, contenu: noteLettre },
     { chemin: `${racine}/Enveloppe_C_Financiere/bpu.csv`, contenu: bpu },
     { chemin: `${racine}/Enveloppe_C_Financiere/dqe.csv`, contenu: dqe },
     // Étape 4 · Dossier final assemblé (exemplaire ORIGINAL de chaque offre)

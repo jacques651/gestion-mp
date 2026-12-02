@@ -68,6 +68,7 @@ describe('Logo', () => {
     expect((await app.inject({ method: 'POST', url: '/api/entreprise/logo', ...corps('logo', 'gros.png', 'image/png', Buffer.concat([PNG, Buffer.alloc(1024 * 1024)])) })).statusCode).toBe(413);
   });
   it('la lettre de soumission est générée avec le logo', async () => {
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     const pdf = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/lettre-soumission` });
     expect(pdf.statusCode).toBe(200);
     expect(pdf.rawPayload.includes('/Subtype /Image')).toBe(true);

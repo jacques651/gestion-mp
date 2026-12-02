@@ -140,6 +140,7 @@ export const marches = pgTable('marches', {
   cvSaisies: text('cv_saisies'),
   ordreDao: text('ordre_dao'),
   profilDao: text('profil_dao'),
+  formulairesSaisies: text('formulaires_saisies'),
   procedureAutre: varchar('procedure_autre', { length: 100 }),
   natureMarche: varchar('nature_marche', { length: 20 }),
   // Archives · DAO d'origine (fichier conservé dans data/fichiers) et son nom

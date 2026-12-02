@@ -1,7 +1,7 @@
 // Conformité au DAO : lecture du DAO (lettre, CV, ordre), CV des experts au modèle du DAO, ordre des pièces
 import type { FastifyInstance } from 'fastify';
 import { entrepriseCourante } from '@backend/middlewares/auth.middleware';
-import { majProfil, definirModeleCv, definirOrdre, enregistrerCvDao, etatConformite, genererCvDaoPdf, getCvDao, lireDao } from '@backend/services/modeles-dao.service';
+import { enregistrerFormulaireDao, formulairesDao, majProfil, definirModeleCv, definirOrdre, enregistrerCvDao, etatConformite, genererCvDaoPdf, getCvDao, lireDao } from '@backend/services/modeles-dao.service';
 import type { OrdreDao } from '@domain/utils/modeles-dao';
 
 type P = { Params: { id: string } };
@@ -19,6 +19,13 @@ export async function modelesDaoRoutes(app: FastifyInstance): Promise<void> {
     const ent = entrepriseCourante(req);
     if (!(await definirOrdre(Number(req.params.id), ent, req.body))) return reply.code(404).send(introuvable);
     return etatConformite(Number(req.params.id), ent);
+  });
+  // Formulaires de la Section III au modèle du DAO : champs entre crochets
+  app.get<P>('/api/marches/:id/formulaires-dao', async (req, reply) => (await formulairesDao(Number(req.params.id), entrepriseCourante(req))) ?? reply.code(404).send(introuvable));
+  app.put<{ Params: { id: string; code: string }; Body: { valeurs?: Record<string, string> } }>('/api/marches/:id/formulaires-dao/:code', async (req, reply) => {
+    const ent = entrepriseCourante(req);
+    if (!(await enregistrerFormulaireDao(Number(req.params.id), ent, req.params.code, req.body?.valeurs ?? {}))) return reply.code(404).send(introuvable);
+    return formulairesDao(Number(req.params.id), ent);
   });
   // Profil du DAO : corrections et validation (figé ensuite pour ce dossier)
   app.put<P & { Body: Parameters<typeof majProfil>[2] }>('/api/marches/:id/conformite-dao/profil', async (req, reply) =>

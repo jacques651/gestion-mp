@@ -118,6 +118,7 @@ describe('/api/marches/:id/lignes (Partie 19.3)', () => {
 describe('/api/marches/:id/lettre-soumission (Partie 5)', () => {
   it('400 sans ligne, PDF une fois une ligne saisie, 404 pour une autre entreprise', async () => {
     const m = (await app.inject({ method: 'POST', url: '/api/marches', payload: marche(`${dansJours(15)}T09:00`) })).json();
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     expect((await app.inject({ method: 'GET', url: `/api/marches/${m.id}/lettre-soumission` })).statusCode).toBe(400);
 
     await app.inject({ method: 'POST', url: `/api/marches/${m.id}/lignes`, payload: { codeArticle: '05.10', quantite: 2, prixUnitaireHT: 500000 } });
@@ -134,6 +135,7 @@ describe('/api/marches/:id/lettre-soumission (Partie 5)', () => {
 describe('/api/marches/:id/dossier-complet (Partie 10 du manuel)', () => {
   it('400 sans ligne, ZIP complet ensuite, 404 pour une autre entreprise', async () => {
     const m = (await app.inject({ method: 'POST', url: '/api/marches', payload: { ...marche(`${dansJours(25)}T09:00`), numeroDao: 'AOO N°2026-099' } })).json();
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     expect((await app.inject({ method: 'GET', url: `/api/marches/${m.id}/dossier-complet` })).statusCode).toBe(400);
 
     await app.inject({ method: 'POST', url: `/api/marches/${m.id}/lignes`, payload: { codeArticle: '05.10', quantite: 2, prixUnitaireHT: 500000 } });
@@ -260,6 +262,7 @@ describe('Création de marché depuis un DAO sans tableau', () => {
 describe('Lettres générées (Partie 5)', () => {
   it('inscrit chaque lettre avec ses paramètres et ne la montre qu’à son entreprise', async () => {
     const m = (await app.inject({ method: 'POST', url: '/api/marches', payload: { ...marche(`${dansJours(40)}T09:00`), numeroDao: 'AOO N°2026-150' } })).json();
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     await app.inject({ method: 'POST', url: `/api/marches/${m.id}/lignes`, payload: { codeArticle: '05.10', quantite: 1, prixUnitaireHT: 500000 } });
     const pdf = await app.inject({ method: 'GET', url: `/api/marches/${m.id}/lettre-soumission?validite=120&lieu=Koudougou&signataire=${encodeURIComponent('Awa OUEDRAOGO')}&qualite=${encodeURIComponent('Directrice Générale')}` });
     expect(pdf.statusCode).toBe(200);

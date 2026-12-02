@@ -1,4 +1,5 @@
 // Étape 3 · Formulaires de l'entreprise (modèles des dossiers AGRIDI) : contenu pur, sans mise en page
+import { formulaireDepuisModele } from '@domain/utils/formulaires-dao';
 import { dateEnFrancais } from '@domain/utils/lettrePartie5';
 import { formaterMontant } from '@domain/utils/nombreEnLettres';
 
@@ -31,6 +32,10 @@ export interface DonneesFormulaire {
   materiel?: { description: string; quantite: number; ageEtat: string; appartenance: string; exige: string }[];
   /** Profil du DAO · titre et colonnes des formulaires-tableaux tels que le DAO les présente */
   colonnesDao?: { code: string; titre: string; colonnes: string[] }[];
+  /** Profil du DAO · texte des formulaires dont le DAO fournit le modèle (repris tel quel) */
+  modelesDao?: Record<string, string>;
+  /** Champs entre crochets renseignés par l'utilisateur, par formulaire */
+  saisiesDao?: Record<string, Record<string, string>>;
 }
 
 export interface Formulaire {
@@ -71,6 +76,9 @@ export function avecArticle(objet: string): string {
 const ou = (v: string | null | undefined, defaut = '·') => (v && String(v).trim() ? String(v).trim() : defaut);
 
 export function construireFormulaire(code: CodeFormulaire, d: DonneesFormulaire): Formulaire {
+  // Le DAO fournit le modèle de ce formulaire : il est imprimé tel quel, jamais réécrit
+  const modele = d.modelesDao?.[code];
+  if (modele) return formulaireDepuisModele(modele, d, d.saisiesDao?.[code]);
   return selonDao(code, construireFormulaireType(code, d), d);
 }
 

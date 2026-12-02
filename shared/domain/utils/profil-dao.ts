@@ -2,6 +2,8 @@
 // Validé par l'utilisateur puis figé avec le dossier ; la checklist, les formulaires, les contrôles et le dossier final le suivent.
 // Le DAO type DGCMEF ne sert que de valeur par défaut quand le DAO ne précise pas un point.
 
+import { extraireModelesFormulaires } from '@domain/utils/formulaires-dao';
+
 const sansAccent = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’`]/g, "'");
 
 export type StatutChamp = 'TROUVE' | 'A_VERIFIER' | 'ABSENT';
@@ -24,6 +26,8 @@ export interface ProfilDao {
   personnel: ChampProfil<PosteExige[]>;
   materiel: ChampProfil<MaterielExigeDao[]>;
   formulaires: ChampProfil<ColonnesFormulaire[]>;
+  /** Texte des formulaires dont le DAO fournit le modèle (ELI-1.1, déclaration de garantie, engagement…) */
+  modeles?: Record<string, string>;
   /** Signature du modèle (titres des formulaires de la Section III), pour la bibliothèque */
   signature: string[];
   valide: boolean;
@@ -120,6 +124,7 @@ export function extraireProfilDao(texte: string): ProfilDao {
     personnel: champ(pers, pers.length ? 'Annexe A · Personnel-clés' : null, pers.length > 0),
     materiel: champ(mat, mat.length ? 'Annexe A · Matériel' : null, mat.length > 0),
     formulaires: champ(formulaires, formulaires.length ? 'Section III' : null, formulaires.length > 0),
+    modeles: extraireModelesFormulaires(texte),
     signature,
     valide: false,
   };

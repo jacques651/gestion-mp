@@ -1,5 +1,6 @@
 // Documents rédigés par l'entreprise, générés à partir du DAO et des données : engagement de déontologie, procuration,
 // méthodologie d'exécution (une section par chapitre du DQE) et planning d'exécution (Gantt calé sur le délai du DAO)
+import { formulaireDepuisModele } from '@domain/utils/formulaires-dao';
 import type { Formulaire, DonneesFormulaire } from '@domain/utils/formulaires';
 import { lotCourt } from '@domain/utils/formulaires';
 
@@ -8,6 +9,7 @@ const objet = (d: DonneesFormulaire) => d.marche.objetMarche.replace(/\s+/g, ' '
 
 /** Lettre d'engagement à respecter le Code d'éthique et de déontologie en matière de commande publique. */
 export function construireEngagement(d: DonneesFormulaire): Formulaire {
+  if (d.modelesDao?.ENGAGEMENT_DEONTOLOGIE) return formulaireDepuisModele(d.modelesDao.ENGAGEMENT_DEONTOLOGIE, d, d.saisiesDao?.ENGAGEMENT_DEONTOLOGIE);
   // DAO type (Section III) · Modèle d'engagement à respecter le Code d'éthique et de déontologie : texte repris tel quel
   const e = d.entreprise;
   return { titre: 'ENGAGEMENT À RESPECTER LE CODE D’ÉTHIQUE ET DE DÉONTOLOGIE EN MATIÈRE DE COMMANDE PUBLIQUE', paragraphes: [

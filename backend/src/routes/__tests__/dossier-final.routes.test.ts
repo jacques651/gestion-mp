@@ -54,6 +54,7 @@ describe('Dossier final assemblé', () => {
     expect(t.ok && t.manques).not.toContain('Garantie de soumission (caution ou déclaration signée)');
   });
   it('offre financière COPIE : garde, sommaire, lettre, DQE et BPU avec intercalaires ; aucune pièce manquante', async () => {
+    await (await import('./aide-lettre-dao')).doterLettreDao();
     const r = await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/dossier-final.pdf?offre=financiere&exemplaire=copie` });
     expect(r.statusCode).toBe(200);
     expect(r.headers['x-pieces-manquantes']).toBe('0');

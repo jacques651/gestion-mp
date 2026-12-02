@@ -220,3 +220,83 @@ Liste du Matériel et de l'Outillage mis en place sur le Chantier
 Le Candidat donnera la liste du matériel essentiel et de l'outillage qu'il mettra en place pour l'exécution des travaux qui font l'objet de ce Dossier de demande de prix en conformité avec le programme d'exécution proposé ciaprès. Le Candidat peut utiliser autant de feuilles que nécessaire afin de décrire complètement son matériel et son outillage.
 N° ou Identification | Description (type, capacité) | Quantité | Age et état | Appartenance (location ou en propriété)
 Date : _________________________(signature et fonction)
+Modèles de garantie de soumission
+Garantie autonome
+[L‘institution financière [Banque, institution mutualiste de micro finance, Établissement financier] remplit ce modèle de garantie de soumission conformément aux indications entre crochets]
+Le nom du donneur d’ordre : [Insérer le nom de l’institution, et l’adresse de l’agence émettrice]
+Bénéficiaire : [Insérer nom et adresse de l’Autorité contractante]
+Le nom du garant : [Insérer nom du garant]
+Date : [Insérer date]
+Garantie de soumission N. : [Insérer N° de garantie]
+Nous avons été informés que [Nom du Candidat] (ci-après dénommé « le Candidat ») a répondu à votre demande de prix n°. [Insérer n° de l’avis de demande de prix] pour la réalisation des travaux de [Insérer la description des travaux] et vous a soumis son offre en date du [Insérer date du dépôt de l’offre] (ci-après dénommée « l’Offre »).
+En vertu des dispositions du dossier de demande de prix, l’Offre doit être accompagnée d’une garantie de soumission.
+A la demande du Candidat, nous [Insérer nom de l’institution financière] nous engageons par la présente, sans réserve et irrévocablement, à vous payer à première demande, toutes sommes d’argent que vous pourriez réclamer dans la limite de [Insérer la somme en FCFA]. _____________ [Insérer la somme en lettres].
+Votre demande en paiement doit être accompagnée d’une déclaration attestant que le Candidat n'a pas exécuté une des obligations auxquelles il est tenu en vertu de l’Offre, à savoir :
+s’il retire l’Offre pendant la période de validité qu’il a spécifiée dans la lettre de soumission de l’offre; ou
+si s’étant vu notifier l’acceptation de l’Offre par l’Autorité contractante pendant la période de validité telle qu’indiquée dans la lettre de soumission de l’offre ou prorogée par l’Autorité contractante avant l’expiration de cette période, il :
+ne signe pas le Marché ; ou
+ne fournit pas la garantie de bonne exécution du Marché, s’il est tenu de le faire ainsi qu’il est prévu dans les Instructions aux candidats.
+La présente garantie expire :
+si le marché est octroyé au Candidat, lorsque nous recevrons une copie du Marché signé et de la garantie de bonne exécution émise en votre nom, selon les instructions au Candidat ; ou
+si le Marché n’est pas octroyé au soumissionnaire, à la première des dates suivantes : (i) lorsque nous recevrons copie de votre notification au soumissionnaire du nom du soumissionnaire retenu, ou (ii) vingt-huit (28) jours après l’expiration du délai de validité de l’Offre [Rappeler ce délai spécifié aux DPDPX, 70 jours en l’occurrence] ainsi que spécifié aux DPDPX et dans la lettre de soumission.
+Toute demande de paiement au titre de la présente garantie doit être reçue au plus tard à cette date.
+Il est rappelé l’impossibilité, pour le garant ou le contre garant, de bénéficier des exceptions de la caution.
+En tout état de cause, la présente garantie doit être établie en conformité avec l’Acte Uniforme OHADA portant organisation des sûretés du 15 décembre 2010 (JO OHADA n° 22 du 15 février 2011) dont les articles 40 et 41 sont respectivement relatifs aux règles de formation de la lettre de garantie et à ses mentions obligatoires.
+Nom : [nom complet de la personne signataire] Titre [capacité juridique de la personne signataire]
+Signé [signature de la personne dont le nom et le titre figurent ci-dessus]
+Fait à_____, le_____, ____, [Insérer date]
+Cautionnement émis par une banque, une institution mutualiste de micro finance agréée ou un établissement financier
+Garantie N° [Insérer N° de garantie]
+Attendu que [Insérer le nom du Candidat] (ci-après dénommé « le Candidat ») a soumis son offre le [Insérer date] en réponse à l’Avis de demande de prix N° [Insérer n° de l’avis demande de prix] pour la réalisation des travaux [Insérer description des travaux] (ci-après dénommée « l’Offre »).
+Faisons savoir que NOUS [Insérer le nom de la société de garantie émettrice] dont le siège se trouve à [Insérer l’adresse de la société de garantie] (ci-après dénommé « le Garant »), sommes engagés vis-à-vis de [Insérer nom de l’Autorité contractante] (ci-après dénommé « l’Autorité contractante ») pour la somme de [Insérer le montant en FCFA], [Insérer le montant en lettres] que, par les présentes, le Garant s’engage et engage ses successeurs ou assignataires, à régler intégralement à ladite Autorité contractante. Certifié par le cachet dudit Garant ce __ jour le ______ [Insérer date]
+LES CONDITIONS d’exécution de cette obligation sont les suivantes :
+1.Si le Candidat retire son offre pendant la période de validité qu’il a spécifiée dans la lettre de soumission de l’offre, ou
+2.Si le Candidat, s’étant vu notifier l’acceptation de son offre par l’Autorité contractante pendant la période de validité :
+a)ne signe pas ou refuse de signer le marché ; ou
+b)ne fournit pas ou refuse de fournir la Garantie de bonne exécution, s’il est tenu de le faire comme prévu par les Instructions aux candidats
+Nous nous engageons à payer à l’Autorité contractante un montant égal ou plus au montant stipulé ci-dessus, dès réception de sa première demande écrite, sans que l’Autorité contractante soit tenue de justifier sa demande, étant entendu toutefois que, dans sa demande, l’Autorité contractante notera que le montant qu’elle réclame lui est dû parce que l’une ou l’autre des conditions susmentionnées ou toutes les deux sont remplies, en précisant laquelle ou lesquelles a (ou ont) motivé sa requête.
+La présente garantie demeure valable jusqu’au vingt-huitième (28ème) jour inclus suivant l’expiration du délai de validité de l’offre [Rappeler ce délai spécifié aux DPDPX. 70 jours en l’occurrence] ; toute demande de l’Autorité contractante visant à la faire jouer devra parvenir au Garant à cette date au plus tard.
+En tout état de cause, la présente garantie doit être établie en conformité avec l’Acte Uniforme OHADA portant organisation des sûretés du 15 décembre 2010 (JO OHADA n° 22 du 15 février 2011) dont les articles 40 et 41 sont respectivement relatifs aux règles de formation de la lettre de garantie et à ses mentions obligatoires.
+Nom de la Caution : [nom complet de la personne signataire] Titre [capacité juridique de la personne signataire] | Nom du bénéficiaire : [nom complet du Président de la Commission d’attribution des marchés] Titre [capacité juridique de la personne signataire]
+Signé [signature de la personne dont le nom et le titre figurent ci-dessus]
+Fait à_________, ___le_____, ____________________, ______. [Insérer date]
+Formulaire de déclaration de garantie de soumission
+[Le Soumissionnaire remplit cette garantie de soumission conformément aux indications entre crochets]
+Date [insérer la date (jour, mois, année) de remise de l’offre]
+[Insérer les références de la procédure]
+A
+l’attention de [Insérer nom et adresse de l’Autorité contractante]
+Nous soussignés, déclarons que :
+Nous reconnaissons que les offres doivent être accompagnées d’une déclaration de garantie de l’offre.
+Nous acceptons que nous fassions l’objet d’une suspension du droit de participer à tout appel d’offres en vue d’obtenir un marché́ de la part de l’Autorité de régulation de la commande publique pour une période de deux années à compter du délai de soumission des offres techniques, si nous n’exécutons pas une des obligations auxquelles nous sommes tenus en vertu de l’Offre, à savoir :
+si nous retirons l’Offre pendant la période de validité́ que nous avons spécifiée dans le formulaire d’offre ; ou
+si nous étant vu notifier l’acceptation de l’Offre par l’autorité contractante pendant la période de validité́, nous (i) ne signons pas le Marché ; ou (ii) ne fournissons pas la garantie de bonne exécution, si nous sommes tenus de le faire ainsi qu’il est prévu dans les Instructions aux candidats.
+La présente garantie expirera si le marché́ ne nous est pas attribué́, à la première des dates suivantes : (i) lorsque nous recevrons copie de votre notification du nom du soumissionnaire retenu, ou (ii) vingt-huit (28) jours suivant l’expiration de notre Offre.
+Nom [insérer le nom complet de la personne signataire de la déclaration de garantie de l’offre] En tant que [indiquer la capacité du signataire]
+Signature [insérer la signature]
+Dûment habilité à signer l’offre pour et au nom de [insérer le nom complet du Soumissionnaire]
+En date du ________________________[Insérer la date de signature]
+Modèle d’engagement à respecter le Code d’éthique et de déontologie en matière de commande publique
+A :
+[nom et qualité de l’Autorité Contractante]
+Madame/Monsieur,
+Je soussigné, [nom et prénom], déclare avoir pris connaissance et compris le sens et la portée des dispositions du code d'éthique et de déontologie en matière de commande publique adopté par le décret n° 2024-1600 /PRES/PM/MEF du 18 décembre 2024 portant code d'éthique et de déontologie de la commande publique.
+Dans cet esprit, je m'engage à respecter toutes mes obligations dans le cadre de la présente procédure de commande publique et, en particulier, je m'engage formellement à :
+ne pas promettre, offrir ou accorder, directement ou indirectement, un avantage indu de toute nature en faveur d'une personne ou entité publique ou privée, afin qu'elle accomplisse ou s'abstienne d'accomplir un acte dans l'exercice de ses fonctions officielles ;
+ne pas commettre de manœuvre déloyale par action ou par omission, destinée à tromper délibérément l'autorité contractante, à lui dissimuler intentionnellement des éléments, à surprendre ou vicier son consentement ou à lui faire contourner des obligations légales et/ou violer ses règles internes afin d'obtenir un bénéfice illégitime ;
+ne pas commettre d'acte susceptible d'influencer le processus de passation de la commande publique et, notamment, aucune pratique anticoncurrentielle ayant pour objet ou pour effet d'empêcher, de limiter l'accès à la commande publique ou le libre exercice de la concurrence par d'autres entreprises ;
+respecter et à faire respecter par l'ensemble des sous-traitants, les normes sociales reconnues par la communauté internationale parmi lesquelles figurent les conventions fondamentales de l'Organisation internationale du travail (OIT), en cohérence avec les lois et règlements applicables au Burkina Faso. Il s'agit notamment de l'interdiction du travail forcé, des pires formes de travail, du travail des enfants, du respect des règles relatives au personnel minimum exigé, de la liberté syndicale et du droit de négociation collective, du principe de non-discrimination, des règles relatives au salaires minimum légal, du paiement régulier des salaires, des règles concernant la santé, la sécurité au travail et la sécurité sociale, des règles fixant la durée maximale du travail et la rémunération des heures supplémentaires ;
+prévenir toute pratique d'exploitation, d'abus et de harcèlement sexuel, y compris par les sous-traitants ;
+respecter et faire respecter par l'ensemble des sous-traitants les normes environnementales reconnues par la communauté internationale parmi lesquelles figurent les conventions internationales pour la protection de l'environnement, en cohérence avec les lois et règlements applicables au Burkina Faso ;
+mettre en œuvre les mesures d'atténuation des risques de mauvaise gouvernance et mauvaises pratiques.
+Je sais qu'à titre de sanction, je peux être écarté de toute participation à la commande publique. Je sais aussi que ces sanctions disciplinaires sont sans préjudice des sanctions pénales et autres sanctions administratives prévues par la réglementation en vigueur.
+Veuillez agréer, Madame/Monsieur, l'assurance de ma considération distinguée.
+Nom et prénom (s) :_______________
+Fait à ___________le______________
+Entreprise représentée :_____________
+Signature :
+SECTION IV : CAHIER DES CLAUSES TECHNIQUES ET PLANS
+Section IV : Cahier des clauses techniques et plans
+SECTION V : LE CAHIER DES CLAUSES ADMINISTRATIVES GENERALES
+SECTION V : LE CAHIER DES CLAUSES ADMINISTRATIVES GENERALES (CCAG)
+Le cahier des clauses administratives générales des marchés de travaux s’applique au présent marché.

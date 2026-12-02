@@ -22,6 +22,10 @@ export async function donneesFormulaires(marcheId: number, entrepriseId: number,
   if (!detail || !e) return null;
   const neant = (await db.select({ code: piecesDossier.code }).from(piecesDossier).where(and(eq(piecesDossier.marcheId, marcheId), eq(piecesDossier.statut, 'NEANT')))).map((x) => x.code);
   const m = detail.marche;
+  // Profil du DAO du dossier : colonnes et modèles des formulaires
+  const [pr] = await db.select({ p: marches.profilDao, s: marches.formulairesSaisies }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  let profil: { formulaires?: { valeur?: DonneesFormulaire['colonnesDao'] }; modeles?: Record<string, string> } | null = null;
+  try { profil = JSON.parse(pr?.p ?? 'null'); } catch { profil = null; }
   return {
     entreprise: { ...e },
     marche: { numeroDao: m.numeroDao, objetMarche: m.objetMarche, autoriteContractante: m.autoriteContractante, lot: m.lot, nomPrm: m.nomPrm },
@@ -37,7 +41,9 @@ export async function donneesFormulaires(marcheId: number, entrepriseId: number,
     similaires: trierPourMarche(await listerSimilaires(entrepriseId), m.objetMarche),
     neant,
     // Profil du DAO : colonnes des formulaires-tableaux du modèle du dossier
-    colonnesDao: await (async () => { const [p] = await db.select({ p: marches.profilDao }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId))); try { return (JSON.parse(p?.p ?? 'null')?.formulaires?.valeur as DonneesFormulaire['colonnesDao']) ?? []; } catch { return []; } })(),
+    colonnesDao: profil?.formulaires?.valeur ?? [],
+    modelesDao: profil?.modeles ?? {},
+    saisiesDao: (() => { try { return JSON.parse(pr?.s ?? '{}'); } catch { return {}; } })(),
     materiel: (await tableauMaterielMarche(marcheId, entrepriseId))?.lignes.map((l) => ({ description: l.description, quantite: l.quantite, ageEtat: l.ageEtat, appartenance: l.appartenance, exige: l.exige })) ?? [],
   };
 }

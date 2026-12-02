@@ -72,6 +72,11 @@ export function ProfilDaoPanneau({ profil, comparaison, onEnregistrer }: { profi
         <Ligne titre="Matériel minimum" statut={profil.materiel.statut} source={profil.materiel.source}>
           {profil.materiel.valeur.length ? <ul className="list-disc pl-4 text-xs">{profil.materiel.valeur.map((m, i) => <li key={i}>{m.designation} : {m.nombre}</li>)}</ul> : '·'}
         </Ligne>
+        <Ligne titre="Modèles repris du DAO" statut={Object.keys(profil.modeles ?? {}).length ? 'TROUVE' : 'ABSENT'} source="Section III">
+          {Object.keys(profil.modeles ?? {}).length ? <ul className="list-disc pl-4 text-xs">{Object.entries(profil.modeles ?? {}).map(([k, t]) => <li key={k}>{t.split('\n')[0]}</li>)}</ul>
+            : 'Aucun : ces formulaires suivront le DAO type (à vérifier)'}
+          <span className="mt-1 block text-xs text-tk-muted">Ces formulaires sont imprimés mot pour mot ; seuls les champs entre crochets sont remplis.</span>
+        </Ligne>
         <Ligne titre="Formulaires-tableaux" statut={profil.formulaires.statut} source={profil.formulaires.source}>
           {profil.formulaires.valeur.length ? <ul className="list-disc pl-4 text-xs">{profil.formulaires.valeur.map((x) => <li key={x.code}>{x.titre} · {x.colonnes.length} colonnes</li>)}</ul> : 'Colonnes du DAO type'}
         </Ligne>

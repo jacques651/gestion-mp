@@ -110,4 +110,13 @@ describe('Conformité au DAO', () => {
     const { genererFormulairesPdf } = await import('@backend/services/formulaires.service');
     expect((await genererFormulairesPdf(marcheId, a, ['PLAN_CHARGE']))!.subarray(0, 5).toString()).toBe('%PDF-');
   });
+  it('formulaires du DAO : champs entre crochets listés, saisis et repris à l’impression ; isolation', async () => {
+    const l = (await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/formulaires-dao` })).json();
+    expect(l.map((f: { code: string }) => f.code).sort()).toEqual(['DECLARATION_GARANTIE', 'ENGAGEMENT_DEONTOLOGIE', 'RENSEIGNEMENTS']);
+    const eli = l.find((f: { code: string }) => f.code === 'RENSEIGNEMENTS');
+    expect(eli.champs.find((c: { champ: string }) => c.champ === 'Insérer le nom du Soumissionnaire').valeur).toBe('AGRIDI SARL');
+    const r = (await app.inject({ method: 'PUT', url: `/api/marches/${marcheId}/formulaires-dao/RENSEIGNEMENTS`, payload: { valeurs: { 'Insérer l’âge du promoteur': '45 ans' } } })).json();
+    expect(r.find((f: { code: string }) => f.code === 'RENSEIGNEMENTS').apercu.join('\n')).toContain('Age : 45 ans');
+    expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/formulaires-dao`, headers: en(b) })).statusCode).toBe(404);
+  });
 });

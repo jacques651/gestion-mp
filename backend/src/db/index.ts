@@ -318,6 +318,8 @@ const SCHEMA_SQL = `
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS ordre_dao TEXT;
     -- Profil du DAO (pièces, garanties, critères, formulaires), validé puis figé avec le dossier
     ALTER TABLE marches ADD COLUMN IF NOT EXISTS profil_dao TEXT;
+    -- Champs entre crochets des formulaires du DAO renseignés par l'utilisateur (JSON par formulaire)
+    ALTER TABLE marches ADD COLUMN IF NOT EXISTS formulaires_saisies TEXT;
     -- Bibliothèque des modèles de DAO rencontrés (par entreprise)
     CREATE TABLE IF NOT EXISTS modeles_dao (
       id SERIAL PRIMARY KEY,

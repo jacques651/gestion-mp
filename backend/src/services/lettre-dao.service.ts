@@ -21,6 +21,8 @@ import { dessinerEntete, dessinerPied, enteteEntreprise, piedEntreprise } from '
 
 export interface LettreDao {
   modele: string | null;
+  /** Modèle du DAO type (le DAO du dossier n'a pas de modèle lisible) */
+  modeleType?: boolean;
   paragraphes: { index: number; texte: string; consigne: boolean; optionnel: boolean; exclu: boolean }[];
   champs: { champ: string; valeur: string; propose: string }[];
   manquants: string[];
@@ -33,10 +35,18 @@ async function contexte(marcheId: number, entrepriseId: number) {
   const detail = await getMarcheById(marcheId, entrepriseId);
   const e = await getEntreprise(entrepriseId);
   if (!detail || !e) return null;
-  const [brut] = await db.select({ modele: marches.modeleLettre, saisie: marches.lettreSaisie }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  const [brut] = await db.select({ modele: marches.modeleLettre, saisie: marches.lettreSaisie, dao: marches.daoFichier }).from(marches).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
   const lignes = await listerLignes(marcheId);
   const montants = montantsLettre(lignes.map((l) => l.totalHT), e.regimeImposition, false);
-  return { m: detail.marche, e, modele: brut?.modele ?? null, saisie: lireSaisie(brut?.saisie ?? null), montants };
+  // Pas de modèle enregistré : celui du DAO du dossier (lu une fois) ; sinon aucune lettre (jamais une lettre libre ni un modèle d'un autre DAO)
+  let modele = brut?.modele ?? null;
+  const modeleType = false;
+  // Une seule tentative de lecture du DAO (repérée dans la saisie) : le DAO n'est pas relu à chaque lettre
+  if (!modele && brut?.dao && !brut.saisie) {
+    try { if ((await extraireDepuisDao(marcheId, entrepriseId)) === 'OK') modele = (await db.select({ m: marches.modeleLettre }).from(marches).where(eq(marches.id, marcheId)))[0]?.m ?? null; } catch { /* DAO illisible */ }
+    if (!modele) await db.update(marches).set({ lettreSaisie: JSON.stringify({ daoLu: true }) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  }
+  return { m: detail.marche, e, modele, modeleType, saisie: lireSaisie(brut?.saisie ?? null), montants };
 }
 
 /** Modèle, champs (valeur saisie ou proposée), paragraphes retirés, champs encore vides. Null si le marché est inconnu. */
@@ -45,6 +55,7 @@ export async function getLettreDao(marcheId: number, entrepriseId: number, date 
   if (!c) return null;
   const montants = { totalHT: c.montants.totalHT, totalTTC: c.montants.totalTTC };
   if (!c.modele) return { modele: null, paragraphes: [], champs: [], manquants: [], montants };
+  const modeleType = c.modeleType;
   const d = { date, lieu: 'Ouagadougou', autorite: c.m.autoriteContractante.replace(/\s+/g, ' ').trim(), numeroDao: c.m.numeroDao.replace(/\s+/g, ' ').trim(),
     objet: c.m.objetMarche.replace(/\s+/g, ' ').trim(), lot: lotCourt(c.m.lot), totalHT: c.montants.totalHT, totalTTC: c.montants.totalTTC,
     raisonSociale: c.e.raisonSociale, signataire: c.e.mandataireNom?.trim() || c.e.signataireNom || null,
@@ -53,7 +64,7 @@ export async function getLettreDao(marcheId: number, entrepriseId: number, date 
   // Valeur saisie si elle existe, sinon proposée (le montant suit toujours le devis tant qu'il n'est pas saisi)
   const champs = champsModele(c.modele).map((champ) => { const propose = proposerValeur(champ, d); return { champ, propose, valeur: c.saisie.valeurs?.[champ] ?? propose }; });
   const saisie: SaisieLettreDao = { valeurs: Object.fromEntries(champs.map((x) => [x.champ, x.valeur])), exclus };
-  return { modele: c.modele, paragraphes: paragraphesModele(c.modele).map((p) => ({ ...p, exclu: exclus.includes(p.index) })), champs, manquants: champsManquants(c.modele, saisie), montants };
+  return { modele: c.modele, modeleType, paragraphes: paragraphesModele(c.modele).map((p) => ({ ...p, exclu: exclus.includes(p.index) })), champs, manquants: champsManquants(c.modele, saisie), montants };
 }
 
 export async function enregistrerSaisieLettre(marcheId: number, entrepriseId: number, s: SaisieLettreDao): Promise<boolean> {

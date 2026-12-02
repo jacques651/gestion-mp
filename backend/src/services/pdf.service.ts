@@ -1,5 +1,6 @@
 // Partie 5 du manuel · Lettre de soumission d'un marché enregistré
 // 1. rassemble marché + lignes + entreprise ; 2. calcule HT / TVA / TTC ; 3. construit le texte du modèle ; 4. met en page (pdfkit).
+import { genererLettreDaoPdf } from '@backend/services/lettre-dao.service';
 import PDFDocument from 'pdfkit';
 import { eq } from 'drizzle-orm';
 import { db } from '@backend/db/index';
@@ -29,7 +30,7 @@ export interface OptionsLettre {
 
 export type ResultatLettre =
   | { ok: true; pdf: Buffer; totalHT: number; tva: number; totalTTC: number }
-  | { ok: false; statut: 404 | 400; erreur: string };
+  | { ok: false; statut: 404 | 400; erreur: string; code?: 'SANS_MODELE'; totalHT?: number; tva?: number; totalTTC?: number };
 
 export async function genererLettreSoumission(marcheId: number, entrepriseId: number, o: OptionsLettre): Promise<ResultatLettre> {
   const detail = await getMarcheById(marcheId, entrepriseId);
@@ -46,6 +47,13 @@ export async function genererLettreSoumission(marcheId: number, entrepriseId: nu
   const donnees = preparerLettrePartie5(entreprise, m, lignes.map((l) => l.totalHT), o, u?.nom ?? null);
   const { totalHT, tva, totalTTC } = donnees;
   if (totalHT <= 0) return { ok: false, statut: 400, erreur: "Ajoutez au moins une ligne à l'offre financière avant de générer la lettre." };
+  // Conformité au DAO : par défaut, la lettre suit le modèle du DAO du dossier (ou du DAO type), champs entre crochets remplis
+  if (!o.modele || o.modele === 'AUTO') {
+    const dao = await genererLettreDaoPdf(marcheId, entrepriseId, o.date);
+    if (dao) return { ok: true, pdf: dao, totalHT, tva, totalTTC };
+    // Aucune lettre hors du modèle du DAO
+    return { ok: false, statut: 400, code: 'SANS_MODELE', totalHT, tva, totalTTC, erreur: 'Le modèle de lettre de soumission du DAO n’est pas disponible : joignez le DAO du dossier, ou copiez sa lettre (page Lettre, « Lettre conforme au modèle du DAO »).' };
+  }
   // Étape 2 · Demande de prix : modèle des dossiers réels (alinéas a à n, montants HT et TTC en lettres)
   const modele = o.modele === 'MANUEL' || o.modele === 'DPX' ? o.modele : /^DPX\b/i.test(m.numeroDao.trim()) ? 'DPX' : 'MANUEL';
   if (modele === 'DPX') {

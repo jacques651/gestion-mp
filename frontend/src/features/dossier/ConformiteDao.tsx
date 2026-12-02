@@ -8,6 +8,7 @@ import { telechargerFichier } from '@frontend/lib/telechargement';
 import { listerExperts } from '@frontend/features/experts/experts.api';
 import type { ProfilDao } from '@domain/utils/profil-dao';
 import { ProfilDaoPanneau, type Comparaison } from '@frontend/features/dossier/ProfilDaoPanneau';
+import { FormulairesDao } from '@frontend/features/dossier/FormulairesDao';
 
 interface Etat { aUnDao: boolean; lettre: boolean; cv: boolean; ordre: OrdreDao; profil?: ProfilDao | null; comparaison?: Comparaison | null }
 interface CvDao { modele: string | null; champs: { champ: string; valeur: string }[]; manquants: string[] }
@@ -83,6 +84,9 @@ export function ConformiteDao({ marcheId }: { marcheId: number }) {
       {etat.profil ? <ProfilDaoPanneau profil={etat.profil} comparaison={etat.comparaison ?? null}
         onEnregistrer={async (d) => { await agir('profil', async () => setEtat(await lireJson<Etat>(await fetch(`/api/marches/${marcheId}/conformite-dao/profil`, json('PUT', d)))), 'Profil enregistré.'); }} />
         : <p className="text-sm text-tk-muted">Profil du DAO pas encore lu : cliquez sur « Lire le DAO » (il est aussi lu automatiquement à la première génération du dossier final).</p>}
+
+      {/* Formulaires de la Section III au modèle du DAO : champs entre crochets à renseigner */}
+      {etat.profil && <FormulairesDao key={JSON.stringify(Object.keys(etat.profil.modeles ?? {}))} marcheId={marcheId} />}
 
       <div>
         <p className="mb-2 flex items-center gap-2 font-semibold"><ListOrdered className="h-4 w-4 text-tk-accent" /> Ordre des pièces</p>

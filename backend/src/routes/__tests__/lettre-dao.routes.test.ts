@@ -47,7 +47,7 @@ describe('Lettre conforme au DAO', () => {
     expect(pdf.statusCode).toBe(200);
     expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
   });
-  it('sans modèle : extraction impossible sans DAO conservé ; modèle retiré ; isolation', async () => {
+  it('sans modèle : extraction impossible sans DAO conservé ; modèle retiré : aucune lettre (jamais une lettre libre ni un modèle d’un autre DAO) ; isolation', async () => {
     expect((await app.inject({ method: 'POST', url: `/api/marches/${marcheId}/lettre-dao/extraire` })).statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: `/api/marches/${marcheId}/lettre-dao`, headers: en(b) })).statusCode).toBe(404);
     const r = (await app.inject({ method: 'PUT', url: `/api/marches/${marcheId}/lettre-dao/modele`, payload: { modele: null } })).json();

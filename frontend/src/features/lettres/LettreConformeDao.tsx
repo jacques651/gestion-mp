@@ -8,6 +8,7 @@ import { telechargerFichier } from '@frontend/lib/telechargement';
 
 interface LettreDao {
   modele: string | null;
+  modeleType?: boolean;
   paragraphes: { index: number; texte: string; consigne: boolean; optionnel: boolean; exclu: boolean }[];
   champs: { champ: string; valeur: string; propose: string }[];
   manquants: string[];
@@ -52,13 +53,14 @@ export function LettreConformeDao({ marcheId, numeroDao }: { marcheId: number; n
           ? <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2.5 py-0.5 text-xs font-semibold text-orange-700 dark:text-orange-300"><AlertTriangle className="h-3.5 w-3.5" /> {vides} champ{vides > 1 ? 's' : ''} à renseigner</span>
           : <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" /> Tous les champs sont renseignés</span>)}
       </div>
-      <p className="mb-4 text-sm text-tk-muted">Le texte du DAO est repris mot pour mot ; seuls les champs entre crochets sont à renseigner. Cette lettre remplace la lettre standard dans le dossier final.</p>
+      <p className="mb-4 text-sm text-tk-muted">Le texte du DAO est repris mot pour mot ; seuls les champs entre crochets sont à renseigner. C’est cette lettre qui est utilisée partout (téléchargement, dossier final).</p>
+      {l?.modeleType && <p className="mb-4 rounded-lg border border-orange-500/40 bg-orange-500/10 p-3 text-sm text-orange-700 dark:text-orange-300">Modèle du DAO type DGCMEF : le modèle de lettre du DAO de ce dossier n’a pas été trouvé. Reprenez-le depuis le DAO ou collez-le ci-dessous (« Changer de modèle ») si votre DAO diffère.</p>}
 
       {message && <p role="status" className={`mb-3 text-sm ${message.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`}>{message.texte}</p>}
       {!l && !message && <p className="flex items-center gap-2 text-sm text-tk-muted"><Loader2 className="h-4 w-4 animate-spin" /> Chargement…</p>}
 
       {/* Pas encore de modèle : extraction du DAO conservé, ou copier-coller */}
-      {l && !l.modele && (
+      {l && (!l.modele || l.modeleType) && (
         <div className="space-y-3">
           <button type="button" disabled={!!enCours} onClick={() => void agir('extraire', fetch(`/api/marches/${marcheId}/lettre-dao/extraire`, { method: 'POST' }), 'Modèle repris du DAO.')}
             className="inline-flex items-center gap-2 rounded-lg bg-tk-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">

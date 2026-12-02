@@ -13,6 +13,8 @@ import { extraireModeleCv, extraireOrdreDao, proposerValeurCv, type OrdreDao } f
 import { definirModele, pdfModeleDao, texteDao } from '@backend/services/lettre-dao.service';
 import { getEntreprise } from '@backend/services/entreprise.service';
 import { getExpert } from '@backend/services/experts.service';
+import { donneesFormulaires } from '@backend/services/formulaires.service';
+import { champsFormulaireDao, formulaireDepuisModele } from '@domain/utils/formulaires-dao';
 
 const json = <T>(t: string | null | undefined, defaut: T): T => { try { return t ? (JSON.parse(t) as T) : defaut; } catch { return defaut; } };
 
@@ -166,3 +168,27 @@ export async function genererCvDaoPdf(marcheId: number, entrepriseId: number, ex
   return pdfModeleDao(entrepriseId, 'Curriculum vitae', rendreLettreDao(cv.modele, s));
 }
 
+
+/* --- Formulaires de la Section III au modèle du DAO : champs entre crochets à renseigner --- */
+
+export interface FormulaireDaoEdition { code: string; titre: string; champs: { champ: string; valeur: string; propose: string }[]; apercu: string[]; vides: number }
+
+/** Formulaires dont le DAO du dossier fournit le modèle, avec leurs champs entre crochets (saisis ou proposés) et l'aperçu. */
+export async function formulairesDao(marcheId: number, entrepriseId: number): Promise<FormulaireDaoEdition[] | null> {
+  const d = await donneesFormulaires(marcheId, entrepriseId);
+  if (!d) return null;
+  return Object.entries(d.modelesDao ?? {}).map(([code, modele]) => {
+    const champs = champsFormulaireDao(modele, d, d.saisiesDao?.[code]);
+    const f = formulaireDepuisModele(modele, d, d.saisiesDao?.[code]);
+    return { code, titre: f.titre, champs, apercu: f.paragraphes, vides: champs.filter((c) => !c.valeur.trim() && !/^cocher|signature/i.test(c.champ)).length };
+  });
+}
+
+export async function enregistrerFormulaireDao(marcheId: number, entrepriseId: number, code: string, valeurs: Record<string, string>): Promise<boolean> {
+  const m = await ligne(marcheId, entrepriseId);
+  if (!m || !/^[A-Z_]{2,40}$/.test(code)) return false;
+  const toutes = json<Record<string, Record<string, string>>>(m.formulairesSaisies, {});
+  toutes[code] = Object.fromEntries(Object.entries(valeurs ?? {}).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k.slice(0, 300), v.slice(0, 2000)]));
+  await db.update(marches).set({ formulairesSaisies: JSON.stringify(toutes) }).where(and(eq(marches.id, marcheId), eq(marches.entrepriseId, entrepriseId)));
+  return true;
+}
